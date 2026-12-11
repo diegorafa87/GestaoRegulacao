@@ -94,6 +94,13 @@
     </div>
 </form>
 
+{% if not solicitacao_concluida %}
+<div class="text-muted small text-end mt-2">
+    Criada por: <strong>{{ solicitacao[11] or 'Não registrado' }}</strong>
+    {% if solicitacao[12] %}(ID {{ solicitacao[12] }}){% endif %}
+</div>
+{% endif %}
+
 <script>
 (() => {
     const campoProfissional = document.getElementById('profissional_solicitante');

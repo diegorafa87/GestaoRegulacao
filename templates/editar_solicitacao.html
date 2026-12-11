@@ -50,6 +50,13 @@
     </div>
 </form>
 
+{% if not solicitacao[10] %}
+<div class="text-muted small text-end mt-2">
+    Criada por: <strong>{{ solicitacao[12] or 'Não registrado' }}</strong>
+    {% if solicitacao[13] %}(ID {{ solicitacao[13] }}){% endif %}
+</div>
+{% endif %}
+
 <script>
 (() => {
     const campoData = document.getElementById('data_realizacao');

@@ -83,6 +83,7 @@ ENDPOINTS_SETOR = {
     'api_verificar_solicitacao_duplicada', 'api_sugestoes_endereco',
     'api_sugestoes_solicitacao', 'api_consultar_cadsus',
     'api_alertas_urgentes', 'api_alertas_antigos', 'cid_sugestoes',
+    'visualizar_solicitacao_pdf',
 }
 
 def perfil_setor():
@@ -1071,8 +1072,8 @@ def formatar_periodo_relatorio(data_inicio, data_fim):
     return 'Todos os periodos'
 
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.pagesizes import A4, letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.lib.enums import TA_LEFT
@@ -1081,6 +1082,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Image as ReportLabImage
 from reportlab.graphics.shapes import Drawing, Rect, String
+from xml.sax.saxutils import escape
 
 
 def _grafico_barras_pdf(titulo, dados, largura=460, altura_por_item=22):
@@ -2972,6 +2974,273 @@ def historico_paciente(paciente_id):
         idade_paciente=idade_paciente,
     )
 
+def gerar_pdf_ficha_solicitacao(solicitacao):
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=0.55 * inch,
+        leftMargin=0.55 * inch,
+        topMargin=0.55 * inch,
+        bottomMargin=0.55 * inch,
+    )
+    styles = getSampleStyleSheet()
+    estilo_cabecalho = ParagraphStyle(
+        'FichaSolicitacaoCabecalho',
+        parent=styles['Normal'],
+        fontName='Helvetica-Bold',
+        fontSize=13,
+        leading=17,
+        textColor=colors.white,
+        alignment=TA_LEFT,
+    )
+    estilo_titulo = ParagraphStyle(
+        'FichaSolicitacaoTitulo',
+        parent=styles['Title'],
+        fontName='Helvetica-Bold',
+        fontSize=16,
+        leading=20,
+        textColor=colors.HexColor('#164477'),
+        alignment=TA_LEFT,
+        spaceAfter=8,
+    )
+    estilo_secao = ParagraphStyle(
+        'FichaSolicitacaoSecao',
+        parent=styles['Normal'],
+        fontName='Helvetica-Bold',
+        fontSize=10,
+        leading=13,
+        textColor=colors.HexColor('#164477'),
+    )
+    estilo_rotulo = ParagraphStyle(
+        'FichaSolicitacaoRotulo',
+        parent=styles['Normal'],
+        fontName='Helvetica-Bold',
+        fontSize=8,
+        leading=11,
+        textColor=colors.HexColor('#475569'),
+    )
+    estilo_valor = ParagraphStyle(
+        'FichaSolicitacaoValor',
+        parent=styles['Normal'],
+        fontName='Helvetica',
+        fontSize=9,
+        leading=12,
+        textColor=colors.HexColor('#1f2937'),
+    )
+
+    def paragrafo(valor, estilo):
+        texto = '-' if valor is None or not str(valor).strip() else str(valor).strip()
+        return Paragraph(escape(texto).replace('\r\n', '\n').replace('\n', '<br/>'), estilo)
+
+    caminho_logo = os.path.join(app.root_path, 'static', 'image_7426c3df.png')
+    if os.path.exists(caminho_logo):
+        cabecalho = Table(
+            [[ReportLabImage(caminho_logo, width=0.48 * inch, height=0.48 * inch),
+              Paragraph('SIGA SAÚDE<br/>Secretaria Municipal de Saúde de Fernando Pedroza', estilo_cabecalho)]],
+            colWidths=[0.7 * inch, doc.width - 0.7 * inch],
+        )
+    else:
+        cabecalho = Table(
+            [[Paragraph('SIGA SAÚDE<br/>Secretaria Municipal de Saúde de Fernando Pedroza', estilo_cabecalho)]],
+            colWidths=[doc.width],
+        )
+    cabecalho.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#0d6efd')),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 10),
+        ('TOPPADDING', (0, 0), (-1, -1), 9),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 9),
+    ]))
+
+    dados = solicitacao
+    story = [
+        cabecalho,
+        Spacer(1, 0.2 * inch),
+        Paragraph(f'Ficha da Solicitação #{dados["id"]}', estilo_titulo),
+    ]
+
+    secoes = [
+        ('Identificação do paciente', [
+            ('Nome', dados['paciente_nome']),
+            ('CPF / Identificação', formatar_identificador_paciente(dados['paciente_id'])),
+            ('Cartão SUS', formatar_sus(dados['paciente_sus'])),
+            ('Nascimento', formatar_data_br(dados['paciente_nascimento'])),
+            ('Sexo', dados['paciente_sexo']),
+        ]),
+        ('Dados da solicitação', [
+            ('Data da solicitação', formatar_data_br(dados['data_solicitacao'])),
+            ('Data de entrada', formatar_data_br(dados['data_entrada'])),
+            ('Data de cadastro', formatar_data_br(dados['data_insercao'])),
+            ('Profissional solicitante', dados['profissional_solicitante']),
+            ('Ocupação / Conselho', dados['ocupacao']),
+            ('Unidade solicitante', dados['unidade_solicitante']),
+            ('Tipo de requisição', dados['tipo']),
+            ('Especialidade / Descrição', dados['especialidade']),
+            ('Quantidade no grupo', dados['quantidade_solicitacoes']),
+            ('Descrição complementar', dados['descricao']),
+            ('CID', dados['cid']),
+            ('Prioridade', {'SIM': 'Sim', 'NAO': 'Não', 'NÃO': 'Não'}.get((dados['prioridade'] or '').upper(), dados['prioridade'])),
+            ('Status', dados['status']),
+            ('Previsão de retorno', formatar_data_br(dados['data_retorno'])),
+            ('Sistema de inserção', dados['sistema_insercao']),
+            ('Encaminhamento', dados['encaminhamento']),
+        ]),
+        ('Resumo clínico', [
+            ('Informações clínicas', dados['resumo_clinico']),
+        ]),
+        ('Acompanhamento', [
+            ('Data de realização', formatar_data_br(dados['data_realizacao'])),
+            ('Unidade realizadora', dados['unidade_realizadora']),
+            ('Conclusão', dados['conclusao']),
+            ('Financiamento', {'CONVENIO': 'Recursos próprios'}.get((dados['financiamento'] or '').upper(), dados['financiamento'])),
+        ]),
+    ]
+
+    for titulo, campos in secoes:
+        linhas = [[Paragraph(titulo, estilo_secao), '']]
+        linhas.extend([
+            [Paragraph(rotulo, estilo_rotulo), paragrafo(valor, estilo_valor)]
+            for rotulo, valor in campos
+        ])
+        tabela = Table(
+            linhas,
+            colWidths=[1.65 * inch, doc.width - 1.65 * inch],
+            repeatRows=1,
+            splitInRow=1,
+        )
+        tabela.setStyle(TableStyle([
+            ('SPAN', (0, 0), (-1, 0)),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e8f1ff')),
+            ('BACKGROUND', (0, 1), (0, -1), colors.HexColor('#f8fafc')),
+            ('GRID', (0, 1), (-1, -1), 0.35, colors.HexColor('#d1d5db')),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 8),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        story.extend([tabela, Spacer(1, 0.12 * inch)])
+
+    story.append(Paragraph(
+        f'Documento gerado em {datetime.now().strftime("%d/%m/%Y %H:%M")}.',
+        styles['Italic'],
+    ))
+
+    def desenhar_rodape(canvas, documento):
+        criador_nome = (dados.get('criador_nome') or '').strip()
+        criador_id = dados.get('criador_usuario_id')
+        if criador_nome and criador_id:
+            texto_criador = f'Criado por: {criador_nome} (ID {criador_id})'
+        elif criador_nome:
+            texto_criador = f'Criado por: {criador_nome}'
+        elif criador_id:
+            texto_criador = f'Criado por: Usuário ID {criador_id}'
+        else:
+            texto_criador = 'Criador: Não registrado'
+
+        canvas.saveState()
+        canvas.setFont('Helvetica', 8)
+        canvas.setFillColor(colors.HexColor('#64748b'))
+        canvas.drawRightString(
+            documento.pagesize[0] - documento.rightMargin,
+            0.3 * inch,
+            texto_criador,
+        )
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=desenhar_rodape, onLaterPages=desenhar_rodape)
+    return buffer.getvalue()
+
+@app.route('/solicitacao/<int:solicitacao_id>/visualizar')
+def visualizar_solicitacao_pdf(solicitacao_id):
+    conn = conectar()
+    c = conn.cursor()
+    c.execute(
+        '''
+        SELECT
+            s.id,
+            s.paciente_id,
+            p.nome,
+            p.nascimento,
+            p.sus,
+            p.sexo,
+            s.data_solicitacao,
+            s.data_entrada,
+            s.data_insercao,
+            s.profissional_solicitante,
+            s.ocupacao,
+            s.unidade_solicitante,
+            s.tipo,
+            s.especialidade,
+            s.descricao,
+            s.resumo_clinico,
+            s.prioridade,
+            s.status,
+            s.data_retorno,
+            s.cid,
+            s.sistema_insercao,
+            s.encaminhamento,
+            s.data_realizacao,
+            s.unidade_realizadora,
+            s.conclusao,
+            s.financiamento,
+            (
+                SELECT COUNT(*)
+                FROM solicitacao s2
+                WHERE s2.paciente_id = s.paciente_id
+                    AND s2.data_solicitacao IS NOT DISTINCT FROM s.data_solicitacao
+                    AND s2.data_entrada IS NOT DISTINCT FROM s.data_entrada
+                    AND s2.tipo IS NOT DISTINCT FROM s.tipo
+                    AND s2.especialidade IS NOT DISTINCT FROM s.especialidade
+                    AND s2.prioridade IS NOT DISTINCT FROM s.prioridade
+                    AND s2.status IS NOT DISTINCT FROM s.status
+                    AND s2.data_realizacao IS NOT DISTINCT FROM s.data_realizacao
+                    AND s2.unidade_realizadora IS NOT DISTINCT FROM s.unidade_realizadora
+                    AND s2.conclusao IS NOT DISTINCT FROM s.conclusao
+                    AND s2.financiamento IS NOT DISTINCT FROM s.financiamento
+                    ) AS quantidade_solicitacoes,
+                    s.criador_usuario_id,
+                    s.criador_nome
+        FROM solicitacao s
+        INNER JOIN paciente p ON p.id = s.paciente_id
+        WHERE s.id = %s
+        ''',
+        (solicitacao_id,)
+    )
+    linha = c.fetchone()
+    conn.close()
+
+    if not linha:
+        flash('Solicitação não encontrada.', 'warning')
+        return redirect(url_for('solicitacoes'))
+
+    nomes_campos = (
+        'id', 'paciente_id', 'paciente_nome', 'paciente_nascimento', 'paciente_sus',
+        'paciente_sexo', 'data_solicitacao', 'data_entrada', 'data_insercao',
+        'profissional_solicitante', 'ocupacao', 'unidade_solicitante', 'tipo',
+        'especialidade', 'descricao', 'resumo_clinico', 'prioridade', 'status',
+        'data_retorno', 'cid', 'sistema_insercao', 'encaminhamento',
+        'data_realizacao', 'unidade_realizadora', 'conclusao', 'financiamento',
+        'quantidade_solicitacoes', 'criador_usuario_id', 'criador_nome',
+    )
+    dados = dict(zip(nomes_campos, linha))
+    if not especialidade_permitida(dados['especialidade']):
+        flash('Seu perfil não tem acesso a esta solicitação.', 'warning')
+        return redirect(url_for('historico_paciente', paciente_id=dados['paciente_id']))
+
+    conteudo_pdf = gerar_pdf_ficha_solicitacao(dados)
+    return Response(
+        conteudo_pdf,
+        mimetype='application/pdf',
+        headers={
+            'Content-Disposition': f'inline; filename="solicitacao_{solicitacao_id}.pdf"',
+            'Cache-Control': 'private, no-store',
+        },
+    )
+
 @app.route('/solicitacao/<int:solicitacao_id>/termo-retirada')
 def termo_retirada_solicitacao(solicitacao_id):
     data_retirada_raw = request.args.get('data_retirada', '').strip()
@@ -3130,7 +3399,7 @@ def editar_solicitacao(solicitacao_id):
 
     c.execute(
         '''
-        SELECT id, paciente_id, data_solicitacao, data_entrada, tipo, especialidade, prioridade, status, data_realizacao, unidade_realizadora, conclusao, financiamento
+        SELECT id, paciente_id, data_solicitacao, data_entrada, tipo, especialidade, prioridade, status, data_realizacao, unidade_realizadora, conclusao, financiamento, criador_nome, criador_usuario_id
         FROM solicitacao
         WHERE id = %s
         ''',
@@ -3166,7 +3435,8 @@ def editar_dados_solicitacao(solicitacao_id):
     c.execute(
         '''
         SELECT id, paciente_id, data_solicitacao, data_entrada, prioridade, status, resumo_clinico,
-               conclusao, profissional_solicitante, ocupacao, unidade_solicitante
+               conclusao, profissional_solicitante, ocupacao, unidade_solicitante,
+               criador_nome, criador_usuario_id
         FROM solicitacao
         WHERE id = %s
         ''',
@@ -4448,7 +4718,7 @@ def nova_solicitacao():
             repeticoes = quantidade_solicitacoes if replicar else 1
             for _ in range(repeticoes):
                 c.execute(
-                    "INSERT INTO solicitacao (paciente_id, data_solicitacao, data_entrada, profissional_solicitante, ocupacao, unidade_solicitante, data_insercao, data_realizacao, data_retorno, unidade_realizadora, tipo, especialidade, descricao, prioridade, encaminhamento, status, sistema_insercao, cid, resumo_clinico) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    "INSERT INTO solicitacao (paciente_id, data_solicitacao, data_entrada, profissional_solicitante, ocupacao, unidade_solicitante, data_insercao, data_realizacao, data_retorno, unidade_realizadora, tipo, especialidade, descricao, prioridade, encaminhamento, status, sistema_insercao, cid, resumo_clinico, criador_usuario_id, criador_nome) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (
                         paciente_id_resolvido,
                         data_solicitacao,
@@ -4469,6 +4739,8 @@ def nova_solicitacao():
                         sistema_insercao,
                         cid,
                         resumo_clinico,
+                        session.get('usuario_id'),
+                        session.get('usuario_nome'),
                     )
                 )
                 solicitacoes_criadas += 1

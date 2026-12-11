@@ -240,6 +240,7 @@ def test_nova_solicitacao_allows_submission_without_sistema_insercao():
     client = flask_app.test_client()
     with client.session_transaction() as sess:
         sess['usuario_id'] = 1
+        sess['usuario_nome'] = 'ADMIN TESTE'
         sess['usuario_perfil'] = 'ADMIN'
 
     fake_conn = MagicMock()
@@ -283,3 +284,4 @@ def test_nova_solicitacao_allows_submission_without_sistema_insercao():
         if 'INSERT INTO solicitacao' in call.args[0]
     )
     assert insert_call.args[1][3:6] == ('Dra. Ana', 'MÉDICA', 'UBS Central')
+    assert insert_call.args[1][-2:] == (1, 'ADMIN TESTE')

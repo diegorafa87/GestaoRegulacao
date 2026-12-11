@@ -1,7 +1,113 @@
 {% extends 'base.html' %}
 {% block title %}Ficha do Paciente{% endblock %}
 {% block content %}
-<div class="text-center mb-4 pb-3 border-bottom border-2">
+<style>
+    .ficha-print-header {
+        display: none;
+    }
+
+    @page {
+        size: A4 portrait;
+        margin: 12mm;
+    }
+
+    @media print {
+        html,
+        body {
+            background: #fff !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        .navbar,
+        .ficha-actions {
+            display: none !important;
+        }
+
+        .ficha-print-header {
+            display: flex !important;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 16px;
+            padding: 14px 18px;
+            border-radius: 6px;
+            background: #0d6efd !important;
+            color: #fff !important;
+        }
+
+        .ficha-print-header img {
+            width: 48px;
+            height: 48px;
+            object-fit: contain;
+        }
+
+        .ficha-print-header strong,
+        .ficha-print-header span {
+            display: block;
+        }
+
+        .ficha-print-header strong {
+            font-size: 15pt;
+        }
+
+        .ficha-print-header .ficha-print-subtitle {
+            margin-bottom: 4px;
+            font-size: 9pt;
+        }
+
+        .ficha-screen-header {
+            display: none !important;
+        }
+
+        #mainContainer {
+            width: 100%;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .card {
+            border: 1px solid #d1d5db !important;
+            box-shadow: none !important;
+        }
+
+        .card-header {
+            background: #e8f1ff !important;
+            color: #164477 !important;
+        }
+
+        .ficha-section h5 {
+            padding: 6px 8px;
+            border: 0 !important;
+            background: #e8f1ff !important;
+            color: #164477 !important;
+        }
+
+        .ficha-section dt {
+            color: #475569 !important;
+        }
+
+        .ficha-section dd,
+        .ficha-section p {
+            color: #1f2937 !important;
+        }
+
+        .badge {
+            border: 1px solid #d1d5db;
+        }
+    }
+</style>
+
+<div class="ficha-print-header">
+    <img src="{{ url_for('static', filename='image_7426c3df.png') }}" alt="SIGA SAÚDE">
+    <div>
+        <strong>SIGA SAÚDE</strong>
+        <span class="ficha-print-subtitle">Secretaria Municipal de Saúde de Fernando Pedroza</span>
+        <span>Ficha do Paciente</span>
+    </div>
+</div>
+
+<div class="text-center mb-4 pb-3 border-bottom border-2 ficha-screen-header">
     <div class="text-primary fw-bold text-uppercase small mb-1">Secretaria Municipal de Saúde de Fernando Pedroza</div>
     <h2 class="mb-1 fw-bold text-primary">Ficha do Paciente</h2>
 </div>
@@ -15,7 +121,7 @@
     </div>
     <div class="card-body">
         <div class="row g-4">
-            <section class="col-md-6" aria-labelledby="dadosPessoais">
+            <section class="col-12 ficha-section" aria-labelledby="dadosPessoais">
                 <h5 id="dadosPessoais" class="text-primary border-bottom pb-2">Dados pessoais</h5>
                 <dl class="row mb-0">
                     <dt class="col-sm-5">CPF / Identificação</dt>
@@ -29,7 +135,7 @@
                 </dl>
             </section>
 
-            <section class="col-md-6" aria-labelledby="contatoFamilia">
+            <section class="col-12 ficha-section" aria-labelledby="contatoFamilia">
                 <h5 id="contatoFamilia" class="text-primary border-bottom pb-2">Contato e família</h5>
                 <dl class="row mb-0">
                     <dt class="col-sm-5">Telefone</dt>
@@ -43,12 +149,12 @@
                 </dl>
             </section>
 
-            <section class="col-md-6" aria-labelledby="enderecoPaciente">
+            <section class="col-12 ficha-section" aria-labelledby="enderecoPaciente">
                 <h5 id="enderecoPaciente" class="text-primary border-bottom pb-2">Endereço</h5>
                 <p class="mb-0">{{ paciente[7] or '-' }}</p>
             </section>
 
-            <section class="col-md-6" aria-labelledby="condicoesSaude">
+            <section class="col-12 ficha-section" aria-labelledby="condicoesSaude">
                 <h5 id="condicoesSaude" class="text-primary border-bottom pb-2">Condições de saúde</h5>
                 <div class="d-flex flex-wrap gap-2">
                     {% if paciente[10] %}<span class="badge text-bg-danger">Paciente oncológico</span>{% endif %}
@@ -64,10 +170,11 @@
     </div>
 </div>
 
-<div class="d-flex gap-2">
+<div class="d-flex gap-2 ficha-actions">
+    <button type="button" class="btn btn-outline-primary" onclick="window.print()">Imprimir ficha</button>
     <a href="{{ origem_retorno }}" class="btn btn-secondary">Voltar</a>
     {% if not perfil_setor() %}
-    <a href="{{ url_for('editar_paciente', paciente_id=paciente[0], next=origem_retorno) }}" class="btn btn-primary">Editar paciente</a>
+    <a href="{{ url_for('editar_paciente', paciente_id=paciente[0], next=url_for('visualizar_paciente', paciente_id=paciente[0])) }}" class="btn btn-primary">Editar paciente</a>
     {% endif %}
 </div>
 {% endblock %}

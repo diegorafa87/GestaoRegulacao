@@ -241,6 +241,8 @@ def criar_tabelas():
     c.execute('ALTER TABLE solicitacao ADD COLUMN IF NOT EXISTS profissional_solicitante TEXT')
     c.execute('ALTER TABLE solicitacao ADD COLUMN IF NOT EXISTS ocupacao TEXT')
     c.execute('ALTER TABLE solicitacao ADD COLUMN IF NOT EXISTS unidade_solicitante TEXT')
+    c.execute('ALTER TABLE solicitacao ADD COLUMN IF NOT EXISTS criador_usuario_id INTEGER')
+    c.execute('ALTER TABLE solicitacao ADD COLUMN IF NOT EXISTS criador_nome TEXT')
     c.execute('''CREATE TABLE IF NOT EXISTS sugestao_endereco (
         tipo TEXT NOT NULL,
         valor TEXT NOT NULL,

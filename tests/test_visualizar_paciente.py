@@ -56,7 +56,11 @@ def test_visualizar_paciente_exibe_ficha_sem_campos_de_formulario():
     ):
         assert valor.encode() in response.data
     assert b'<input' not in response.data
+    assert b'class="ficha-print-header"' in response.data
+    assert b'onclick="window.print()"' in response.data
+    assert b'Imprimir ficha' in response.data
     assert b'Editar paciente' in response.data
+    assert b'next=/paciente/12345678909/visualizar' in response.data
 
 
 def test_perfil_setor_pode_visualizar_ficha_sem_opcao_de_edicao():

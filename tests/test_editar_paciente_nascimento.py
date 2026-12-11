@@ -81,6 +81,25 @@ def test_editar_paciente_salva_nomes_desconhecidos():
     assert update.args[1][1:3] == ('DESCONHECIDO', 'DESCONHECIDO')
 
 
+def test_editar_paciente_retorna_a_ficha_apos_salvar():
+    client = _client('OPERADOR')
+    conn = _fake_connection()
+    ficha_url = '/paciente/12345678909/visualizar'
+
+    with patch('app.conectar', return_value=conn), \
+         patch('app.resolver_id_paciente', return_value='12345678909'):
+        response = client.post('/paciente/12345678909/editar', data={
+            'nome': 'JOAO DA SILVA',
+            'nome_mae': 'MARIA DA SILVA',
+            'nome_pai': 'JOSE SILVA',
+            'sexo': 'FEMININO',
+            'next': ficha_url,
+        })
+
+    assert response.status_code == 302
+    assert response.headers['Location'] == ficha_url
+
+
 def test_only_admin_sees_editable_patient_birthdate():
     for perfil in ('ADMIN', 'OPERADOR'):
         client = _client(perfil)

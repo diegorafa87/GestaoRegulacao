@@ -57,6 +57,7 @@
                 {% if conclusao == 'RETIRADO' and not perfil_setor() %}
                     <a href="{{ url_for('termo_retirada_solicitacao', solicitacao_id=s[0]) }}" class="btn btn-sm btn-outline-danger mb-1">Termo de Retirada</a>
                 {% endif %}
+                <a href="{{ url_for('visualizar_solicitacao_pdf', solicitacao_id=s[0]) }}" class="btn btn-sm btn-outline-primary mb-1" target="_blank" rel="noopener">Visualizar</a>
                 {% if conclusao == 'OBITO' %}
                     -
                 {% else %}
