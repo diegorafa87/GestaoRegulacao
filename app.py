@@ -83,7 +83,7 @@ ENDPOINTS_SETOR = {
     'api_verificar_solicitacao_duplicada', 'api_sugestoes_endereco',
     'api_sugestoes_solicitacao', 'api_consultar_cadsus',
     'api_alertas_urgentes', 'api_alertas_antigos', 'cid_sugestoes',
-    'visualizar_solicitacao_pdf',
+    'adicionar_profissional_solicitante', 'visualizar_solicitacao_pdf',
 }
 
 def perfil_setor():
@@ -2160,6 +2160,48 @@ def listar_catalogo_solicitante(tipo):
         }
         for r in resultados if r and r[0]
     ]
+
+def localizar_profissional_duplicado(c, nome, conselho, numero_conselho, excluir_valor=None):
+    nome_normalizado = normalizar_texto_busca(nome)
+    conselho_normalizado = re.sub(r'\W', '', normalizar_texto_busca(conselho))
+    numero_normalizado = re.sub(r'\D', '', numero_conselho or '')
+
+    c.execute(
+        '''
+        SELECT TRIM(valor), COALESCE(categoria, ''),
+               COALESCE(conselho_profissional, ''),
+               COALESCE(numero_conselho, '')
+        FROM sugestao_solicitacao
+        WHERE tipo = 'profissional_solicitante'
+        ''',
+    )
+    for valor, ocupacao, conselho_cadastrado, numero_cadastrado in c.fetchall():
+        if excluir_valor and normalizar_texto_busca(valor) == normalizar_texto_busca(excluir_valor):
+            continue
+        nome_cadastrado = normalizar_texto_busca(valor)
+        conselho_cadastrado_normalizado = re.sub(r'\W', '', normalizar_texto_busca(conselho_cadastrado))
+        numero_cadastrado_normalizado = re.sub(r'\D', '', numero_cadastrado or '')
+        if nome_cadastrado == nome_normalizado:
+            return {
+                'valor': valor,
+                'ocupacao': ocupacao,
+                'conselho_profissional': conselho_cadastrado,
+                'numero_conselho': numero_cadastrado,
+                'motivo': 'nome',
+            }
+        if (
+            numero_normalizado
+            and numero_cadastrado_normalizado == numero_normalizado
+            and conselho_normalizado == conselho_cadastrado_normalizado
+        ):
+            return {
+                'valor': valor,
+                'ocupacao': ocupacao,
+                'conselho_profissional': conselho_cadastrado,
+                'numero_conselho': numero_cadastrado,
+                'motivo': 'registro',
+            }
+    return None
 
 def formatar_ocupacao_profissional(profissional):
     if not profissional:
@@ -4623,14 +4665,17 @@ def nova_solicitacao():
         data_retorno = normalizar_data_para_iso(request.form.get('data_retorno'))
         unidade_realizadora = request.form.get('unidade_realizadora', '').upper() if request.form.get('unidade_realizadora') else None
         profissional_solicitante = form_data['profissional_solicitante'] or None
-        # A ocupação vem do cadastro do profissional, nunca do que foi enviado pelo formulário
+        # Os dados profissionais vêm do cadastro, nunca do que foi enviado pelo formulário.
         ocupacao = None
         if profissional_solicitante:
-            ocupacao = next(
-                (i['ocupacao'] for i in listar_catalogo_solicitante('profissional_solicitante')
-                 if i['valor'].upper() == profissional_solicitante.upper()),
-                None
-            ) or None
+            profissional_catalogo = next(
+                (
+                    i for i in listar_catalogo_solicitante('profissional_solicitante')
+                    if i['valor'].upper() == profissional_solicitante.upper()
+                ),
+                None,
+            )
+            ocupacao = formatar_ocupacao_profissional(profissional_catalogo) or None
         unidade_solicitante = form_data['unidade_solicitante'] or None
 
         # Validar datas futuras
@@ -4864,6 +4909,20 @@ def adicionar_catalogo_solicitante_admin():
 
     conn = conectar()
     c = conn.cursor()
+    if tipo == 'profissional_solicitante':
+        duplicado = localizar_profissional_duplicado(c, valor, conselho_profissional, numero_conselho)
+        if duplicado:
+            conn.close()
+            if duplicado['motivo'] == 'registro':
+                flash(
+                    f"Já existe um profissional com o registro {conselho_profissional}: "
+                    f"{numero_conselho}: {duplicado['valor']}.",
+                    'warning',
+                )
+            else:
+                flash(f"Já existe um profissional cadastrado com este nome: {duplicado['valor']}.", 'warning')
+            return redirect(url_for('admin_catalogos'))
+
     c.execute(
         '''
         INSERT INTO sugestao_solicitacao
@@ -4883,6 +4942,63 @@ def adicionar_catalogo_solicitante_admin():
     else:
         flash(f'{rotulo} já existe no catálogo.', 'info')
     return redirect(url_for('admin_catalogos'))
+
+@app.route('/profissionais-solicitantes', methods=['POST'])
+def adicionar_profissional_solicitante():
+    dados = request.get_json(silent=True) or request.form
+    nome = (dados.get('nome') or '').strip().upper()
+    ocupacao = (dados.get('ocupacao') or '').strip().upper()
+    conselho = (dados.get('conselho_profissional') or '').strip().upper()
+    numero_conselho = (dados.get('numero_conselho') or '').strip()
+
+    if not nome or not ocupacao or not conselho or not numero_conselho:
+        return jsonify({
+            'erro': 'Informe nome, ocupação, conselho e número do registro profissional.',
+        }), 400
+
+    conn = conectar()
+    c = conn.cursor()
+    try:
+        c.execute(
+            "SELECT pg_advisory_xact_lock(hashtext('profissional_solicitante_catalogo'))"
+        )
+        duplicado = localizar_profissional_duplicado(c, nome, conselho, numero_conselho)
+        if duplicado:
+            if duplicado['motivo'] == 'registro':
+                mensagem = (
+                    f"Já existe um profissional com o registro {conselho}: {numero_conselho}: "
+                    f"{duplicado['valor']}."
+                )
+            else:
+                mensagem = f"Já existe um profissional cadastrado com este nome: {duplicado['valor']}."
+            return jsonify({
+                'erro': mensagem,
+                'campo': 'registro' if duplicado['motivo'] == 'registro' else 'nome',
+                'profissional': duplicado,
+            }), 409
+
+        c.execute(
+            '''
+            INSERT INTO sugestao_solicitacao
+                (tipo, valor, categoria, conselho_profissional, numero_conselho)
+            VALUES ('profissional_solicitante', %s, %s, %s, %s)
+            ''',
+            (nome, ocupacao, conselho, numero_conselho),
+        )
+        conn.commit()
+        return jsonify({
+            'profissional': {
+                'valor': nome,
+                'ocupacao': ocupacao,
+                'conselho_profissional': conselho,
+                'numero_conselho': numero_conselho,
+            }
+        }), 201
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 @app.route('/admin/catalogo-solicitante/editar', methods=['POST'])
 @login_required_admin
@@ -4908,6 +5024,24 @@ def editar_catalogo_solicitante_admin():
     c = conn.cursor()
     try:
         if tipo == 'profissional_solicitante':
+            duplicado = localizar_profissional_duplicado(
+                c,
+                valor_novo,
+                conselho_profissional,
+                numero_conselho,
+                excluir_valor=valor_atual,
+            )
+            if duplicado:
+                if duplicado['motivo'] == 'registro':
+                    mensagem = (
+                        f"Já existe um profissional com o registro {conselho_profissional}: "
+                        f"{numero_conselho}: {duplicado['valor']}."
+                    )
+                else:
+                    mensagem = f"Já existe um profissional cadastrado com este nome: {duplicado['valor']}."
+                flash(mensagem, 'warning')
+                return redirect(url_for('admin_catalogos'))
+
             c.execute(
                 '''
                 UPDATE sugestao_solicitacao

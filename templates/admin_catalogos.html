@@ -83,7 +83,7 @@
                                         </select>
                                         <button type="submit" class="btn btn-sm btn-primary">Salvar</button>
                                     </form>
-                                    <form method="post" action="{{ url_for('excluir_especialidade_admin') }}">
+                                    <form method="post" action="{{ url_for('excluir_especialidade_admin') }}" data-confirmar-exclusao="Deseja excluir a especialidade {{ item.valor }}?">
                                         <input type="hidden" name="valor" value="{{ item.valor }}">
                                         <button type="submit" class="btn btn-sm btn-danger">Excluir</button>
                                     </form>
@@ -280,7 +280,7 @@
                                         {% endif %}
                                         <button type="submit" class="btn btn-sm btn-primary">Salvar</button>
                                     </form>
-                                    <form method="post" action="{{ url_for('excluir_catalogo_solicitante_admin') }}">
+                                    <form method="post" action="{{ url_for('excluir_catalogo_solicitante_admin') }}" {% if catalogo.tipo == 'profissional_solicitante' %}data-confirmar-exclusao="Deseja excluir o profissional {{ item.valor }}?"{% endif %}>
                                         <input type="hidden" name="tipo" value="{{ catalogo.tipo }}">
                                         <input type="hidden" name="valor" value="{{ item.valor }}">
                                         <button type="submit" class="btn btn-sm btn-danger">Excluir</button>
@@ -303,6 +303,14 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('form[data-confirmar-exclusao]').forEach(function (form) {
+        form.addEventListener('submit', function (evento) {
+            if (!window.confirm(form.dataset.confirmarExclusao)) {
+                evento.preventDefault();
+            }
+        });
+    });
+
     var chave = 'catalogosAbertos';
     var abertos = [];
     try { abertos = JSON.parse(localStorage.getItem(chave) || '[]'); } catch (e) {}

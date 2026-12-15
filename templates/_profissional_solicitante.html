@@ -1,0 +1,87 @@
+{% macro campo_profissional(profissionais, valor='', ocupacao='') -%}
+{% set nomes_profissionais = profissionais | map(attribute='valor') | map('upper') | list %}
+{% set profissional_legado = valor if valor and valor|upper not in nomes_profissionais else '' %}
+<div class="profissional-autocomplete position-relative" data-campo-ocupacao="ocupacao" data-cadastro-url="{{ url_for('adicionar_profissional_solicitante') }}">
+    <label class="form-label" for="profissional_busca">Profissional Solicitante:</label>
+    <input
+        id="profissional_busca"
+        type="text"
+        class="form-control"
+        autocomplete="off"
+        placeholder="Digite o nome ou registro profissional"
+        value="{{ valor }}"
+        aria-autocomplete="list"
+        aria-controls="profissionais-sugestoes"
+    >
+    <input id="profissional_solicitante" name="profissional_solicitante" type="hidden" value="{{ valor }}">
+    <div id="profissionais-sugestoes" class="list-group position-absolute w-100 shadow-sm" role="listbox" style="z-index: 1050; display: none; max-height: 260px; overflow-y: auto;">
+        {% if profissional_legado %}
+        <button
+            type="button"
+            class="list-group-item list-group-item-action profissional-opcao"
+            role="option"
+            data-valor="{{ profissional_legado }}"
+            data-ocupacao="{{ ocupacao }}"
+            data-conselho=""
+            data-numero-conselho=""
+            data-busca="{{ profissional_legado }}"
+        >
+            <span class="fw-semibold">{{ profissional_legado }}</span>
+        </button>
+        {% endif %}
+        {% for item in profissionais %}
+        <button
+            type="button"
+            class="list-group-item list-group-item-action profissional-opcao"
+            role="option"
+            data-valor="{{ item.valor }}"
+            data-ocupacao="{{ item.ocupacao }}"
+            data-conselho="{{ item.conselho_profissional }}"
+            data-numero-conselho="{{ item.numero_conselho }}"
+            data-busca="{{ item.valor }} {{ item.conselho_profissional }} {{ item.numero_conselho }}"
+        >
+            <span class="fw-semibold">{{ item.valor }}</span>
+            {% if item.conselho_profissional or item.numero_conselho %}
+            <small class="text-muted d-block">Já cadastrado &bull; {{ item.conselho_profissional }}{% if item.numero_conselho %}: {{ item.numero_conselho }}{% endif %}</small>
+            {% else %}
+            <small class="text-muted d-block">Já cadastrado</small>
+            {% endif %}
+        </button>
+        {% endfor %}
+        <div class="list-group-item profissional-sem-resultado" style="display: none;">
+            <span class="text-muted d-block mb-2">Nenhum profissional encontrado.</span>
+            <button type="button" class="btn btn-sm btn-outline-primary btn-cadastrar-profissional">Cadastrar novo profissional</button>
+        </div>
+    </div>
+    <button type="button" class="btn btn-link btn-sm px-0 mt-1 btn-cadastrar-profissional">Cadastrar novo profissional</button>
+    <div class="profissional-cadastro border rounded p-3 mt-2 d-none">
+        <div class="fw-semibold mb-2">Cadastrar profissional</div>
+        <div class="row g-2">
+            <div class="col-12">
+                <label class="form-label" for="novo_profissional_nome">Nome</label>
+                <input id="novo_profissional_nome" type="text" class="form-control" autocomplete="off">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="novo_profissional_ocupacao">Ocupação</label>
+                <input id="novo_profissional_ocupacao" type="text" class="form-control" autocomplete="off">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="novo_profissional_conselho">Conselho</label>
+                <input id="novo_profissional_conselho" type="text" class="form-control" autocomplete="off" placeholder="Ex: CRM">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="novo_profissional_registro">Número do registro</label>
+                <input id="novo_profissional_registro" type="text" class="form-control" autocomplete="off" inputmode="numeric" aria-describedby="novo_profissional_registro_feedback">
+                <div id="novo_profissional_registro_feedback" class="invalid-feedback"></div>
+            </div>
+            <div class="col-12">
+                <div class="profissional-cadastro-mensagem small" role="alert"></div>
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-success btn-salvar-profissional">Salvar profissional</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary btn-cancelar-profissional">Cancelar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{%- endmacro %}

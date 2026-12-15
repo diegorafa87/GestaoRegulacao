@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_profissional_solicitante.html' import campo_profissional %}
 {% block title %}Editar Dados da Solicitação{% endblock %}
 {% block content %}
 <div class="text-center mb-4 pb-3 border-bottom border-2">
@@ -42,17 +43,7 @@
 
     {% if not solicitacao_concluida %}
     <div class="col-md-4">
-        <label class="form-label">Profissional Solicitante:</label>
-        <select id="profissional_solicitante" name="profissional_solicitante" class="form-select">
-            <option value="" data-ocupacao="" data-conselho="" data-numero-conselho="">Selecione</option>
-            {% set nomes_profissionais = profissionais_solicitantes | map(attribute='valor') | map('upper') | list %}
-            {% if solicitacao[8] and solicitacao[8]|upper not in nomes_profissionais %}
-            <option value="{{ solicitacao[8] }}" data-ocupacao="{{ solicitacao[9] or '' }}" data-conselho="" data-numero-conselho="" selected>{{ solicitacao[8] }}</option>
-            {% endif %}
-            {% for item in profissionais_solicitantes %}
-            <option value="{{ item.valor }}" data-ocupacao="{{ item.ocupacao }}" data-conselho="{{ item.conselho_profissional }}" data-numero-conselho="{{ item.numero_conselho }}" {% if solicitacao[8]|upper == item.valor|upper %}selected{% endif %}>{{ item.valor }}</option>
-            {% endfor %}
-        </select>
+        {{ campo_profissional(profissionais_solicitantes, solicitacao[8], solicitacao[9]) }}
     </div>
     <div class="col-md-4">
         <label class="form-label">Ocupação / Conselho:</label>
@@ -101,30 +92,9 @@
 </div>
 {% endif %}
 
+<script src="{{ url_for('static', filename='profissional-autocomplete.js') }}"></script>
 <script>
 (() => {
-    const campoProfissional = document.getElementById('profissional_solicitante');
-    const campoOcupacao = document.getElementById('ocupacao');
-    if (campoProfissional && campoOcupacao) {
-        function preencherOcupacao() {
-            const opcao = campoProfissional.options[campoProfissional.selectedIndex];
-            if (!opcao) {
-                campoOcupacao.value = '';
-                return;
-            }
-            const ocupacao = opcao.dataset.ocupacao || '';
-            const conselho = opcao.dataset.conselho || '';
-            const numeroConselho = opcao.dataset.numeroConselho || '';
-            const identificacaoConselho = conselho
-                ? `${conselho}${numeroConselho ? `: ${numeroConselho}` : ''}`
-                : '';
-            campoOcupacao.value = [ocupacao, identificacaoConselho].filter(Boolean).join(' | ');
-        }
-
-        campoProfissional.addEventListener('change', preencherOcupacao);
-        preencherOcupacao();
-    }
-
     const form = document.querySelector('form');
     const resumoField = document.getElementById('resumo_clinico');
     
