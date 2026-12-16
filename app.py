@@ -3640,6 +3640,94 @@ def gerar_pdf_relatorio_texto_route():
         headers={'Content-Disposition': f'attachment; filename={nome_arquivo}'}
     )
 
+def listar_profissionais_relatorio(especialidade='', situacao='REALIZADOS', tipo='', sexo='', financiamento='', data_inicio='', data_fim=''):
+    conn = conectar()
+    c = conn.cursor()
+    query = '''
+        SELECT DISTINCT TRIM(s.profissional_solicitante) AS profissional
+        FROM solicitacao s
+        LEFT JOIN paciente p ON p.id = s.paciente_id
+        WHERE TRIM(COALESCE(s.profissional_solicitante, '')) <> ''
+          AND UPPER(s.tipo) IN ('CONSULTA', 'EXAME', 'CIRURGIA', 'PROCEDIMENTO', 'FISIOTERAPIA')
+          AND UPPER(COALESCE(s.conclusao, '')) NOT IN ('CANCELADO', 'OBITO')
+    '''
+    params = []
+
+    if situacao == 'RETIRADOS':
+        query += " AND UPPER(COALESCE(s.conclusao, '')) = 'RETIRADO'"
+    elif situacao == 'EM_ESPERA':
+        query += " AND (s.data_realizacao IS NULL OR TRIM(s.data_realizacao) = '')"
+    else:
+        query += " AND s.data_realizacao IS NOT NULL AND TRIM(s.data_realizacao) <> ''"
+        query += " AND UPPER(COALESCE(s.conclusao, '')) <> 'RETIRADO'"
+
+    if especialidade:
+        query += (
+            " AND translate(UPPER(COALESCE(s.especialidade, '')), "
+            "'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ', "
+            "'AAAAAEEEEIIIIOOOOOUUUUC') LIKE %s"
+        )
+        params.append(f"%{normalizar_texto_busca(especialidade)}%")
+    if tipo in tipos_relatorio_ativos():
+        query += ' AND UPPER(s.tipo) = %s'
+        params.append(tipo)
+    if sexo:
+        query += " AND UPPER(COALESCE(p.sexo, '')) = %s"
+        params.append(sexo)
+    if financiamento:
+        query += " AND UPPER(COALESCE(s.financiamento, '')) = %s"
+        params.append(financiamento)
+    if data_inicio:
+        campo_data = 's.data_entrada' if situacao == 'EM_ESPERA' else 's.data_realizacao'
+        query += f' AND {campo_data} >= %s'
+        params.append(data_inicio)
+    if data_fim:
+        campo_data = 's.data_entrada' if situacao == 'EM_ESPERA' else 's.data_realizacao'
+        query += f' AND {campo_data} <= %s'
+        params.append(data_fim)
+
+    query += ' ORDER BY profissional'
+    c.execute(query, params)
+    profissionais = [r[0] for r in c.fetchall() if r and r[0]]
+    conn.close()
+    return profissionais
+
+
+@app.route('/api/relatorios/profissionais')
+def api_profissionais_relatorio():
+    if not usuario_logado():
+        return jsonify([]), 401
+
+    situacao = request.args.get('situacao', 'REALIZADOS').strip().upper()
+    if situacao not in ('REALIZADOS', 'EM_ESPERA', 'RETIRADOS'):
+        situacao = 'REALIZADOS'
+    tipo = request.args.get('tipo', '').strip().upper()
+    if tipo not in tipos_relatorio_ativos():
+        tipo = ''
+    sexo = request.args.get('sexo', '').strip().upper()
+    if sexo not in ('FEMININO', 'MASCULINO', 'OUTRO'):
+        sexo = ''
+    financiamento = request.args.get('financiamento', '').strip().upper()
+    if financiamento not in ('SUS', 'CONVENIO'):
+        financiamento = ''
+
+    data_inicio_raw = request.args.get('data_inicio', '').strip()
+    data_fim_raw = request.args.get('data_fim', '').strip()
+    data_inicio = normalizar_data_para_iso(data_inicio_raw) if data_inicio_raw else ''
+    data_fim = normalizar_data_para_iso(data_fim_raw) if data_fim_raw else ''
+
+    profissionais = listar_profissionais_relatorio(
+        especialidade=request.args.get('especialidade', '').strip(),
+        situacao=situacao,
+        tipo=tipo,
+        sexo=sexo,
+        financiamento=financiamento,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+    )
+    return jsonify(profissionais)
+
+
 @app.route('/relatorios')
 def relatorios():
     tipo = request.args.get('tipo', '').strip().upper()
@@ -4550,6 +4638,19 @@ def relatorios():
             ))
         conn.close()
 
+    profissionais_catalogo = listar_profissionais_relatorio(
+        especialidade=especialidade,
+        situacao=situacao,
+        tipo=tipo,
+        sexo=sexo,
+        financiamento=financiamento,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+    )
+    if profissional and profissional.upper() not in {nome.upper() for nome in profissionais_catalogo}:
+        profissionais_catalogo.append(profissional)
+        profissionais_catalogo.sort(key=str.upper)
+
     return render_template(
         'relatorios.html',
         tipo=tipo,
@@ -4580,7 +4681,8 @@ def relatorios():
         pacientes_mais_solicitacoes=pacientes_mais_solicitacoes,
         profissional=profissional,
         profissionais_relatorio=profissionais_relatorio,
-        profissionais_catalogo=[i['valor'] for i in listar_catalogo_solicitante('profissional_solicitante')],
+        profissionais_catalogo=profissionais_catalogo,
+        especialidades_relatorio=listar_especialidades(tipo if tipo else None),
         especialidades_maior_espera=especialidades_maior_espera,
         pacientes_especialidade=pacientes_especialidade,
         tempo_medio_espera=tempo_medio_espera,

@@ -68,7 +68,15 @@
         </div>
         <div class="col-md-3">
             <label class="form-label">Especialidade</label>
-            <input type="text" name="especialidade" class="form-control" value="{{ especialidade }}" placeholder="Ex.: Cardiologia">
+            <select id="especialidade" name="especialidade" class="form-control">
+                <option value="" {% if not especialidade %}selected{% endif %}>Todas</option>
+                {% for nome_especialidade in especialidades_relatorio %}
+                <option value="{{ nome_especialidade }}" {% if especialidade|upper == nome_especialidade|upper %}selected{% endif %}>{{ nome_especialidade }}</option>
+                {% endfor %}
+                {% if especialidade and especialidade|upper not in especialidades_relatorio|map('upper')|list %}
+                <option value="{{ especialidade }}" selected>{{ especialidade }}</option>
+                {% endif %}
+            </select>
         </div>
         <div class="col-md-2">
             <label class="form-label">Sexo</label>
@@ -87,7 +95,7 @@
         </div>
         <div class="col-md-3">
             <label class="form-label">Profissional solicitante</label>
-            <select name="profissional" class="form-control">
+            <select id="profissional" name="profissional" class="form-control">
                 <option value="" {% if not profissional %}selected{% endif %}>Todos</option>
                 {% for nome in profissionais_catalogo %}
                 <option value="{{ nome }}" {% if profissional|upper == nome|upper %}selected{% endif %}>{{ nome }}</option>
@@ -852,6 +860,65 @@ async function gerarPdfTexto(tipo) {
     const listaSugestoes = document.getElementById('pacientes-sugestoes');
     const infoPaciente = document.getElementById('paciente-info');
     let debounceTimer;
+
+    const especialidadeField = document.getElementById('especialidade');
+    const profissionalField = document.getElementById('profissional');
+    const situacaoField = document.querySelector('[name="situacao"]');
+    const tipoField = document.querySelector('[name="tipo"]');
+    const sexoField = document.querySelector('[name="sexo"]');
+    const financiamentoField = document.querySelector('[name="financiamento"]');
+    const dataInicioField = document.getElementById('data_inicio');
+    const dataFimField = document.getElementById('data_fim');
+    let profissionaisTimer;
+
+    async function atualizarProfissionais() {
+        if (!especialidadeField || !profissionalField) return;
+
+        const profissionalAtual = profissionalField.value;
+        const params = new URLSearchParams({
+            especialidade: especialidadeField.value,
+            situacao: situacaoField?.value || 'REALIZADOS',
+            tipo: tipoField?.value || '',
+            sexo: sexoField?.value || '',
+            financiamento: financiamentoField?.value || '',
+            data_inicio: dataInicioField?.value || '',
+            data_fim: dataFimField?.value || ''
+        });
+
+        try {
+            const response = await fetch(`/api/relatorios/profissionais?${params.toString()}`);
+            if (!response.ok) return;
+            const profissionais = await response.json();
+
+            profissionalField.innerHTML = '';
+            const opcaoTodos = document.createElement('option');
+            opcaoTodos.value = '';
+            opcaoTodos.textContent = 'Todos';
+            profissionalField.appendChild(opcaoTodos);
+
+            profissionais.forEach((nome) => {
+                const opcao = document.createElement('option');
+                opcao.value = nome;
+                opcao.textContent = nome;
+                profissionalField.appendChild(opcao);
+            });
+
+            if (profissionalAtual && profissionais.some((nome) => nome.toUpperCase() === profissionalAtual.toUpperCase())) {
+                profissionalField.value = profissionalAtual;
+            }
+        } catch (error) {
+            // Mantém as opções atuais quando a atualização não estiver disponível.
+        }
+    }
+
+    [especialidadeField, situacaoField, tipoField, sexoField, financiamentoField, dataInicioField, dataFimField].forEach((campo) => {
+        if (!campo) return;
+        const evento = campo.tagName === 'SELECT' ? 'change' : 'input';
+        campo.addEventListener(evento, () => {
+            clearTimeout(profissionaisTimer);
+            profissionaisTimer = setTimeout(atualizarProfissionais, 150);
+        });
+    });
 
     function aplicarMascaraData(campo) {
         if (!campo) return;
