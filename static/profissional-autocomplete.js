@@ -7,6 +7,10 @@
             .trim();
     }
 
+    function somenteNumeros(texto) {
+        return (texto || '').replace(/\D/g, '');
+    }
+
     function inicializar(container) {
         const campoBusca = container.querySelector('#profissional_busca');
         const campoValor = container.querySelector('#profissional_solicitante');
@@ -88,7 +92,11 @@
 
             opcoes.forEach((opcao) => {
                 const texto = normalizar(opcao.dataset.busca);
-                const corresponde = termos.every((termo) => texto.includes(termo));
+                const numeroRegistro = somenteNumeros(opcao.dataset.numeroConselho);
+                const corresponde = termos.every((termo) => (
+                    texto.includes(termo)
+                    || (somenteNumeros(termo) && numeroRegistro.includes(somenteNumeros(termo)))
+                ));
                 opcao.classList.toggle('d-none', !corresponde);
                 if (corresponde) quantidadeVisivel += 1;
             });

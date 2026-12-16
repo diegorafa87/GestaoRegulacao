@@ -60,7 +60,7 @@
     </div>
     <div class="col-md-6">
         <label class="form-label">Rua: <span class="text-danger">*</span></label>
-        <input id="rua" name="rua" class="form-control" autocomplete="off" list="ruas-sugestoes" placeholder="Digite as primeiras letras da rua" value="{{ form_data.rua if form_data else '' }}" required{% if session.get('usuario_perfil') != 'ADMIN' %} data-restrict-to-list="true"{% endif %}>
+        <input id="rua" name="rua" class="form-control" autocomplete="off" list="ruas-sugestoes" placeholder="Digite para buscar ou cadastrar uma rua" value="{{ form_data.rua if form_data else '' }}" required>
         <datalist id="ruas-sugestoes">
             {% for item in ruas %}
             <option value="{{ item }}"></option>
@@ -77,12 +77,12 @@
     </div>
     <div class="col-md-4">
         <label class="form-label">Bairro: <span class="text-danger">*</span></label>
-        <select id="bairro" name="bairro" class="form-control" autocomplete="off" required>
-            <option value="">▼ Selecione um bairro já cadastrado</option>
+        <input id="bairro" name="bairro" class="form-control" autocomplete="off" list="bairros-sugestoes" placeholder="Digite para buscar ou cadastrar um bairro" value="{{ form_data.bairro if form_data else '' }}" required>
+        <datalist id="bairros-sugestoes">
             {% for item in bairros %}
-            <option value="{{ item }}" {% if form_data and form_data.bairro == item %}selected{% endif %}>{{ item }}</option>
+            <option value="{{ item }}"></option>
             {% endfor %}
-        </select>
+        </datalist>
     </div>
     <div class="col-12 d-flex align-items-center flex-wrap gap-3">
         <div class="form-check mt-4">
@@ -150,9 +150,6 @@
         atualizarCampoNumero();
     }
 
-    if (campoRua && campoRua.dataset.restrictToList) {
-        campoRua.addEventListener('input', () => campoRua.setCustomValidity(''));
-    }
     const campoRuaNovaAdmin = document.getElementById('rua_nova_admin');
     const campoBairroNovoAdmin = document.getElementById('bairro_novo_admin');
     const btnCopiarRuaAtual = document.getElementById('btnCopiarRuaAtual');
@@ -282,21 +279,6 @@
                     event.preventDefault();
                     alert('Preencha todos os campos obrigatórios antes de salvar.');
                     return;
-                }
-
-                // Valida rua restrita ao catálogo para não-admins
-                if (campoRua && campoRua.dataset.restrictToList) {
-                    const valorRua = campoRua.value.trim().toUpperCase();
-                    if (valorRua) {
-                        const opcoes = Array.from(document.querySelectorAll('#ruas-sugestoes option')).map(o => o.value.trim().toUpperCase());
-                        if (!opcoes.includes(valorRua)) {
-                            event.preventDefault();
-                            campoRua.setCustomValidity('Selecione uma rua existente na lista. Novas ruas só podem ser adicionadas pelo administrador.');
-                            campoRua.reportValidity();
-                            return;
-                        }
-                    }
-                    campoRua.setCustomValidity('');
                 }
 
                 await verificarDuplicidadePaciente();

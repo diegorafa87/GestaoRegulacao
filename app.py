@@ -2553,14 +2553,6 @@ def novo_paciente():
             flash('Selecione uma opção válida para o sexo do paciente.', 'warning')
             return render_template('novo_paciente.html', form_data=form_data, ruas=ruas_catalogo, bairros=bairros_catalogo, origem_retorno=origem_retorno)
 
-        if rua and rua not in ruas_catalogo and not apenas_admin():
-            flash('A criação de nova rua é permitida apenas para administradores. Selecione uma opção existente.', 'warning')
-            return render_template('novo_paciente.html', form_data=form_data, ruas=ruas_catalogo, bairros=bairros_catalogo, origem_retorno=origem_retorno)
-
-        if bairro and bairro not in bairros_catalogo and not apenas_admin():
-            flash('A criação de novo bairro é permitida apenas para administradores. Selecione uma opção existente.', 'warning')
-            return render_template('novo_paciente.html', form_data=form_data, ruas=ruas_catalogo, bairros=bairros_catalogo, origem_retorno=origem_retorno)
-
         paciente_existente = buscar_paciente_existente_por_documentos(cpf=cpf, sus=sus)
         if paciente_existente:
             flash(
@@ -2579,13 +2571,13 @@ def novo_paciente():
                 "INSERT INTO paciente (id, nome, nascimento, telefone, endereco, sus, oncologico, sexo, hipertensao, diabetes, nome_mae, nome_pai) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (id, nome, nascimento, telefone, endereco, sus if sus else None, oncologico, sexo, hipertensao, diabetes, nome_mae or None, nome_pai or None)
             )
-            # Salva rua e bairro como sugestões para futuros cadastros (somente admin)
-            if apenas_admin() and rua and rua not in ruas_catalogo:
+            # Salva ruas e bairros novos como sugestões para futuros cadastros.
+            if rua and rua not in ruas_catalogo:
                 c.execute(
                     'INSERT INTO sugestao_endereco (tipo, valor) VALUES (%s, %s) ON CONFLICT DO NOTHING',
                     ('rua', rua)
                 )
-            if apenas_admin() and bairro and bairro not in bairros_catalogo:
+            if bairro and bairro not in bairros_catalogo:
                 c.execute(
                     'INSERT INTO sugestao_endereco (tipo, valor) VALUES (%s, %s) ON CONFLICT DO NOTHING',
                     ('bairro', bairro)

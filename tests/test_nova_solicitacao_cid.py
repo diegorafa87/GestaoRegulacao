@@ -82,6 +82,13 @@ def test_profissional_autocomplete_busca_nome_e_registro():
     assert 'normalizar(opcao.dataset.busca)' in script
 
 
+def test_profissional_autocomplete_busca_registro_com_ou_sem_pontuacao():
+    script = Path('static/profissional-autocomplete.js').read_text(encoding='utf-8')
+
+    assert "function somenteNumeros(texto)" in script
+    assert "numeroRegistro.includes(somenteNumeros(termo))" in script
+
+
 def test_profissional_autocomplete_permite_cadastrar_novo_profissional():
     template = Path('templates/_profissional_solicitante.html').read_text(encoding='utf-8')
     script = Path('static/profissional-autocomplete.js').read_text(encoding='utf-8')
