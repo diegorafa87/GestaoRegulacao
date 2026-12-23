@@ -2860,6 +2860,16 @@ def editar_paciente(paciente_id):
     c = conn.cursor()
 
     if request.method == 'POST':
+        cpf_input = request.form.get('cpf', '').strip() if apenas_admin() else ''
+        novo_paciente_id = paciente_id_resolvido
+        if cpf_input:
+            cpf = normalizar_documento(cpf_input)
+            if len(cpf) != 11:
+                conn.close()
+                flash('Informe um CPF com 11 dígitos.', 'warning')
+                return redirect(url_for('editar_paciente', paciente_id=paciente_id_resolvido, next=origem_retorno))
+            novo_paciente_id = formatar_cpf(cpf)
+
         nome = request.form.get('nome', '').strip().upper()
         nome_mae_desconhecido = request.form.get('nome_mae_desconhecido') == 'on'
         nome_pai_desconhecido = request.form.get('nome_pai_desconhecido') == 'on'
@@ -2902,10 +2912,25 @@ def editar_paciente(paciente_id):
             flash('Selecione uma opção válida para o sexo do paciente.', 'warning')
             return redirect(url_for('editar_paciente', paciente_id=paciente_id_resolvido, next=origem_retorno))
 
+        if novo_paciente_id != paciente_id_resolvido:
+            c.execute(
+                'SELECT id FROM paciente WHERE id = %s AND id <> %s LIMIT 1',
+                (novo_paciente_id, paciente_id_resolvido)
+            )
+            if c.fetchone():
+                conn.close()
+                flash('Já existe um paciente cadastrado com este CPF.', 'warning')
+                return redirect(url_for('editar_paciente', paciente_id=paciente_id_resolvido, next=origem_retorno))
+
+            c.execute(
+                'UPDATE paciente SET id = %s WHERE id = %s',
+                (novo_paciente_id, paciente_id_resolvido)
+            )
+
         if apenas_admin():
             c.execute(
                 'UPDATE paciente SET nome = %s, nome_mae = %s, nome_pai = %s, telefone = %s, telefone2 = %s, sus = %s, data_obito = %s, oncologico = %s, sexo = %s, hipertensao = %s, diabetes = %s, endereco = %s, nascimento = %s WHERE id = %s',
-                (nome, nome_mae or None, nome_pai or None, telefone, telefone2 or None, sus if sus else None, data_obito, oncologico, sexo, hipertensao, diabetes, endereco, nascimento, paciente_id_resolvido)
+                (nome, nome_mae or None, nome_pai or None, telefone, telefone2 or None, sus if sus else None, data_obito, oncologico, sexo, hipertensao, diabetes, endereco, nascimento, novo_paciente_id)
             )
         else:
             c.execute(
@@ -2922,11 +2947,22 @@ def editar_paciente(paciente_id):
                                     AND TRIM(COALESCE(data_realizacao, '')) = ''
                   AND TRIM(COALESCE(conclusao, '')) = ''
                 ''',
-                (paciente_id_resolvido,)
+                (novo_paciente_id,)
             )
 
         conn.commit()
         conn.close()
+
+        if novo_paciente_id != paciente_id_resolvido:
+            caminho_paciente_antigo = f'/paciente/{paciente_id_resolvido}'
+            parsed_origem = urlparse(origem_retorno)
+            if parsed_origem.path.startswith(caminho_paciente_antigo + '/'):
+                caminho_atualizado = parsed_origem.path.replace(
+                    caminho_paciente_antigo,
+                    f'/paciente/{novo_paciente_id}',
+                    1,
+                )
+                origem_retorno = urlunparse(parsed_origem._replace(path=caminho_atualizado))
 
         flash('Paciente atualizado com sucesso!', 'success')
         return redirect(origem_retorno)
@@ -2943,7 +2979,14 @@ def editar_paciente(paciente_id):
         return redirect(origem_retorno)
 
     endereco_campos = separar_endereco_em_campos(paciente[4])
-    return render_template('editar_paciente.html', paciente=paciente, endereco_campos=endereco_campos, origem_retorno=origem_retorno)
+    cpf_paciente = formatar_cpf(paciente[0]) if eh_cpf(paciente[0]) else ''
+    return render_template(
+        'editar_paciente.html',
+        paciente=paciente,
+        cpf_paciente=cpf_paciente,
+        endereco_campos=endereco_campos,
+        origem_retorno=origem_retorno,
+    )
 
 @app.route('/paciente/<paciente_id>/visualizar')
 def visualizar_paciente(paciente_id):

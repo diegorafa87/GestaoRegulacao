@@ -10,8 +10,14 @@
 <form method="post" class="row g-3">
     <input type="hidden" name="next" value="{{ origem_retorno }}">
     <div class="col-md-3">
+        {% if session['usuario_perfil'] == 'ADMIN' %}
+        <label class="form-label">CPF:</label>
+        <input name="cpf" id="cpf" class="form-control" value="{{ cpf_paciente }}" maxlength="14" inputmode="numeric" placeholder="000.000.000-00">
+        <div class="form-text">Somente administradores podem alterar o CPF.</div>
+        {% else %}
         <label class="form-label">CPF (não editável):</label>
         <input class="form-control" value="{{ paciente[0]|formatar_documento }}" readonly>
+        {% endif %}
     </div>
     <div class="col-md-3">
         <label class="form-label">Cartão SUS:</label>
