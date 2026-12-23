@@ -24,6 +24,9 @@
 </div>
 
 <form method="get" class="mb-4">
+    {% if graficos_relatorio.titulo_detalhamento_especialidade %}
+    <input type="hidden" name="detalhar_especialidade" value="{{ detalhar_especialidade }}">
+    {% endif %}
     <div class="row g-3 align-items-end mb-3">
         <div class="col-md-2">
             <label class="form-label">Tipo</label>
@@ -182,9 +185,10 @@
     {% for grafico in [
         {'titulo': 'Procedimentos por tipo', 'dados': graficos_relatorio.tipos, 'cor': '#0d6efd'},
         {'titulo': 'Atendimentos por financiamento', 'dados': graficos_relatorio.financiamentos, 'cor': '#198754'},
-        {'titulo': 'Principais especialidades', 'dados': graficos_relatorio.especialidades, 'cor': '#6f42c1'}
+        {'titulo': 'Principais especialidades', 'dados': graficos_relatorio.especialidades, 'cor': '#6f42c1'},
+        {'titulo': 'Atendimentos por sexo', 'dados': graficos_relatorio.sexos, 'cor': '#fd7e14'}
     ] %}
-    <div class="col-lg-4">
+    <div class="col-lg-3">
         <div class="card h-100 shadow-sm">
             <div class="card-header fw-semibold">{{ grafico.titulo }}</div>
             <div class="card-body">
@@ -192,6 +196,9 @@
                     {% for item in grafico.dados %}
                     {% if grafico.titulo == 'Atendimentos por financiamento' and item.label == 'NAO INFORMADO' and situacao == 'REALIZADOS' %}
                     <a href="{{ url_for('relatorios', view='financiamento_nao_informado', situacao=situacao, tipo=tipo, especialidade=especialidade, grupo_exame=grupo_exame, sexo=sexo, data_inicio=data_inicio, data_fim=data_fim) }}" class="d-block text-reset text-decoration-none" title="Clique para revisar e corrigir estas solicitações">
+                    {% endif %}
+                    {% if grafico.titulo == 'Principais especialidades' %}
+                    <a href="{{ url_for('relatorios', view='resumo', detalhar_especialidade=item.principio, tipo=tipo, situacao=situacao, ordenacao=ordenacao, especialidade=especialidade, grupo_exame=grupo_exame, sexo=sexo, paciente=paciente, profissional=profissional, financiamento=financiamento, tempo_espera='1' if tempo_espera else None, data_inicio=data_inicio, data_fim=data_fim) }}" class="d-block text-reset text-decoration-none" title="Clique para detalhar esta especialidade">
                     {% endif %}
                     <div class="mb-3">
                         <div class="d-flex justify-content-between small mb-1">
@@ -202,6 +209,9 @@
                             <div class="progress-bar" style="width: {{ item.percentual }}%; background-color: {{ grafico.cor }}"></div>
                         </div>
                     </div>
+                    {% if grafico.titulo == 'Principais especialidades' %}
+                    </a>
+                    {% endif %}
                     {% if grafico.titulo == 'Atendimentos por financiamento' and item.label == 'NAO INFORMADO' and situacao == 'REALIZADOS' %}
                     </a>
                     {% endif %}
@@ -214,6 +224,31 @@
     </div>
     {% endfor %}
 </div>
+{% if graficos_relatorio.titulo_detalhamento_especialidade %}
+<div class="card mb-4 shadow-sm">
+    <div class="card-header fw-semibold">
+        Itens em {{ graficos_relatorio.titulo_detalhamento_especialidade }}
+        <span class="text-muted fw-normal small">— percentual dentro da especialidade</span>
+    </div>
+    <div class="card-body">
+        {% if graficos_relatorio.itens_especialidade %}
+            {% for item in graficos_relatorio.itens_especialidade %}
+            <div class="mb-3">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-truncate me-2" title="{{ item.label }}">{{ item.label }}</span>
+                    <strong>{{ item.total }} ({{ item.percentual }}%)</strong>
+                </div>
+                <div class="progress" role="img" aria-label="{{ item.label }}: {{ item.total }} registros">
+                    <div class="progress-bar bg-info" style="width: {{ item.percentual }}%"></div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="text-muted small">Nenhum item encontrado para esta especialidade com os filtros informados.</div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% endif %}
 
 {% if tempo_espera %}

@@ -34,6 +34,34 @@ class FakeCursorComSolicitacoes(FakeCursor):
         return []
 
 
+class FakeCursorComDadosSexo(FakeCursor):
+    def fetchall(self):
+        if 'AS sexo' in self.current_query:
+            return [
+                ('CARDIOLOGIA', '2026-09-10', 'ANA', 'CONSULTA', 'SUS', 'FEMININO'),
+                ('CARDIOLOGIA', '2026-09-11', 'BIA', 'CONSULTA', 'SUS', 'FEMININO'),
+                ('ORTOPEDIA', '2026-09-12', 'CAIO', 'CONSULTA', 'SUS', 'MASCULINO'),
+                ('ORTOPEDIA', '2026-09-13', 'DANI', 'CONSULTA', 'SUS', ''),
+            ]
+        return []
+
+
+class FakeCursorComDetalheEspecialidade(FakeCursor):
+    def fetchall(self):
+        if 'COUNT(*) AS total_registros' in self.current_query:
+            return [
+                ('ULTRASSONOGRAFIA TRANSVAGINAL', 1),
+                ('ULTRASSONOGRAFIA MAMARIA', 2),
+            ]
+        if 'AS sexo' in self.current_query:
+            return [
+                ('ULTRASSONOGRAFIA TRANSVAGINAL', '2026-09-10', 'ANA', 'EXAME', 'SUS', 'FEMININO'),
+                ('ULTRASSONOGRAFIA MAMARIA', '2026-09-11', 'BIA', 'EXAME', 'SUS', 'FEMININO'),
+                ('ULTRASSONOGRAFIA MAMARIA', '2026-09-12', 'CAIO', 'EXAME', 'SUS', 'MASCULINO'),
+            ]
+        return []
+
+
 class FakeConnection:
     def __init__(self):
         self.fake_cursor = FakeCursor()
@@ -48,6 +76,16 @@ class FakeConnection:
 class FakeConnectionComSolicitacoes(FakeConnection):
     def __init__(self):
         self.fake_cursor = FakeCursorComSolicitacoes()
+
+
+class FakeConnectionComDadosSexo(FakeConnection):
+    def __init__(self):
+        self.fake_cursor = FakeCursorComDadosSexo()
+
+
+class FakeConnectionComDetalheEspecialidade(FakeConnection):
+    def __init__(self):
+        self.fake_cursor = FakeCursorComDetalheEspecialidade()
 
 
 def _consultar_relatorios(monkeypatch, query_string):
@@ -160,6 +198,47 @@ def test_relatorios_agrupa_exames_por_grupo_no_relatorio(monkeypatch):
     )
     assert "translate(UPPER(COALESCE(s.especialidade, ''))" in query_pacientes
     assert '%RESSONANCIA%' in params_pacientes
+
+
+def test_grafico_relatorios_mostra_percentual_por_sexo(monkeypatch):
+    connection = FakeConnectionComDadosSexo()
+    monkeypatch.setattr(app_module, 'conectar', lambda: connection)
+
+    client = app_module.app.test_client()
+    with client.session_transaction() as session:
+        session['usuario_id'] = 1
+
+    response = client.get('/relatorios')
+    conteudo = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'Atendimentos por sexo' in conteudo
+    assert 'FEMININO' in conteudo and '2 (50.0%)' in conteudo
+    assert 'MASCULINO' in conteudo and '1 (25.0%)' in conteudo
+    assert 'NAO INFORMADO' in conteudo and '1 (25.0%)' in conteudo
+
+
+def test_principais_especialidades_exibe_percentuais_dos_itens_ao_selecionar(monkeypatch):
+    connection = FakeConnectionComDetalheEspecialidade()
+    monkeypatch.setattr(app_module, 'conectar', lambda: connection)
+
+    client = app_module.app.test_client()
+    with client.session_transaction() as session:
+        session['usuario_id'] = 1
+
+    resposta_grafico = client.get('/relatorios')
+    assert resposta_grafico.status_code == 200
+    assert b'detalhar_especialidade=ULTRASSONOGRAFIA' in resposta_grafico.data
+
+    resposta_detalhe = client.get(
+        '/relatorios?detalhar_especialidade=ULTRASSONOGRAFIA'
+    )
+    conteudo = resposta_detalhe.get_data(as_text=True)
+
+    assert resposta_detalhe.status_code == 200
+    assert 'Itens em ULTRASSONOGRAFIAS' in conteudo
+    assert 'TRANSVAGINAL' in conteudo and '1 (33.3%)' in conteudo
+    assert 'MAMARIA' in conteudo and '2 (66.7%)' in conteudo
 
 
 def test_grafico_nao_informado_abre_lista_com_acao_de_correcao(monkeypatch):

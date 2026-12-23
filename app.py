@@ -843,6 +843,42 @@ def agrupar_resumo_por_principio(resumo):
     return sorted(agrupados.items(), key=lambda item: (-item[1], item[0]))
 
 
+def gerar_detalhamento_principio_procedimento(solicitacoes, principio):
+    prefixos = {
+        'ULTRASSONOGRAFIA': ('ULTRASSONOGRAFIA DE', 'ULTRASSONOGRAFIA', 'ULTRASSOM', 'ECOGRAFIA'),
+        'RESSONANCIA': ('RESSONANCIA MAGNETICA DE', 'RESSONANCIA MAGNETICA', 'RESSONANCIA DE', 'RESSONANCIA'),
+        'RADIOGRAFIA': ('RADIOGRAFIA DE', 'RADIOGRAFIA', 'RX DE', 'RX'),
+        'TOMOGRAFIA': ('TOMOGRAFIA COMPUTADORIZADA DE', 'TOMOGRAFIA DE', 'TOMOGRAFIA'),
+        'MAMOGRAFIA': ('MAMOGRAFIA',),
+        'CONSULTA': ('CONSULTA EM', 'CONSULTA'),
+        'EXAME': ('EXAMES LABORATORIAIS', 'EXAME LABORATORIAL', 'EXAMES', 'EXAME'),
+    }
+    contagens = {}
+
+    for solicitacao in solicitacoes or []:
+        procedimento = solicitacao.get('procedimento') or ''
+        if _classificar_principio_procedimento(procedimento) != principio:
+            continue
+
+        item = _normalizar_texto_procedimento(procedimento)
+        for prefixo in prefixos.get(principio, ()):
+            if item.startswith(prefixo):
+                item = item[len(prefixo):].strip(' -:/')
+                break
+        rotulo = item or 'SEM DETALHAMENTO'
+        contagens[rotulo] = contagens.get(rotulo, 0) + 1
+
+    total = sum(contagens.values())
+    return [
+        {
+            'label': rotulo,
+            'total': quantidade,
+            'percentual': round((quantidade / total) * 100, 1) if total else 0,
+        }
+        for rotulo, quantidade in sorted(contagens.items(), key=lambda item: (-item[1], item[0]))
+    ]
+
+
 def _normalizar_rotulo_procedimento(item):
     if isinstance(item, dict):
         procedimento = item.get('procedimento') or item.get('especialidade') or ''
@@ -1194,7 +1230,13 @@ def gerar_pdf_relatorio_resumo(resumo, tipo, especialidade, data_inicio, data_fi
         ('Procedimentos por tipo', graficos_relatorio.get('tipos', [])),
         ('Atendimentos por financiamento', graficos_relatorio.get('financiamentos', [])),
         ('Principais especialidades', graficos_relatorio.get('especialidades', [])),
+        ('Atendimentos por sexo', graficos_relatorio.get('sexos', [])),
     ]
+    if graficos_relatorio.get('itens_especialidade'):
+        graficos.append((
+            f"Itens em {graficos_relatorio.get('titulo_detalhamento_especialidade')}",
+            graficos_relatorio['itens_especialidade'],
+        ))
     graficos_disponiveis = [(titulo_grafico, dados) for titulo_grafico, dados in graficos if dados]
     if graficos_disponiveis:
         story.append(Spacer(1, 0.18 * inch))
@@ -3800,6 +3842,9 @@ def relatorios():
     grupo_exame = request.args.get('grupo_exame', '').strip().upper()
     if grupo_exame not in GRUPOS_EXAMES_RELATORIO:
         grupo_exame = ''
+    detalhar_especialidade = _normalizar_texto_procedimento(
+        request.args.get('detalhar_especialidade', '')
+    )
     especialidade_relatorio = especialidade
     if grupo_exame:
         nome_grupo_exame = GRUPOS_EXAMES_RELATORIO[grupo_exame]
@@ -3844,7 +3889,7 @@ def relatorios():
             resposta_ia = ia_utils.processar_pergunta_ia(pergunta_ia)
 
     filtros_aplicados = bool(
-        tipo or especialidade or grupo_exame or sexo or paciente or profissional or data_inicio_raw or data_fim_raw or situacao in ('EM_ESPERA', 'RETIRADOS') or financiamento or tempo_espera or view != 'resumo' or pergunta_ia
+        tipo or especialidade or grupo_exame or detalhar_especialidade or sexo or paciente or profissional or data_inicio_raw or data_fim_raw or situacao in ('EM_ESPERA', 'RETIRADOS') or financiamento or tempo_espera or view != 'resumo' or pergunta_ia
     )
 
     resumo = []
@@ -3866,6 +3911,9 @@ def relatorios():
         'tipos': [],
         'financiamentos': [],
         'especialidades': [],
+        'sexos': [],
+        'itens_especialidade': [],
+        'titulo_detalhamento_especialidade': '',
     }
 
     conn = conectar()
@@ -4216,7 +4264,8 @@ def relatorios():
                 s.data_realizacao,
                 p.nome AS paciente_nome,
                 UPPER(s.tipo) AS tipo,
-                UPPER(COALESCE(s.financiamento, '')) AS financiamento
+                UPPER(COALESCE(s.financiamento, '')) AS financiamento,
+                UPPER(COALESCE(p.sexo, '')) AS sexo
             FROM solicitacao s
             LEFT JOIN paciente p ON p.id = s.paciente_id
             WHERE UPPER(s.tipo) IN ('CONSULTA', 'EXAME', 'CIRURGIA', 'PROCEDIMENTO', 'FISIOTERAPIA')
@@ -4281,6 +4330,7 @@ def relatorios():
                 'procedimento': row[0] if row[0] else '',
                 'tipo': row[3] if row[3] else '',
                 'financiamento': row[4] if row[4] else '',
+                'sexo': row[5] if len(row) > 5 and row[5] else '',
             })
 
         def montar_dados_grafico(chave, rotulos):
@@ -4300,6 +4350,8 @@ def relatorios():
                         'PROCEDIMENTO': 'PROCEDIMENTOS',
                     'FISIOTERAPIA': 'FISIOTERAPIAS',
                     }.get(valor, 'OUTROS')
+                elif chave == 'sexo':
+                    valor = valor if valor in {'FEMININO', 'MASCULINO', 'OUTRO'} else 'NAO INFORMADO'
                 else:
                     valor = valor or 'SEM ESPECIALIDADE'
                 if valor in contagens:
@@ -4322,15 +4374,29 @@ def relatorios():
         graficos_relatorio['financiamentos'] = montar_dados_grafico(
             'financiamento', ['SUS', 'RECURSOS PROPRIOS', 'NAO INFORMADO']
         )
+        graficos_relatorio['sexos'] = montar_dados_grafico(
+            'sexo', ['FEMININO', 'MASCULINO', 'OUTRO', 'NAO INFORMADO']
+        )
         total_resumo_graficos = sum(item[1] for item in resumo) if resumo else 0
         graficos_relatorio['especialidades'] = [
             {
                 'label': especialidade_item or 'SEM ESPECIALIDADE',
                 'total': total_item,
                 'percentual': round((total_item / total_resumo_graficos) * 100, 1) if total_resumo_graficos else 0,
+                'principio': _classificar_principio_procedimento(especialidade_item),
             }
             for especialidade_item, total_item in resumo[:10]
         ]
+        principios_disponiveis = {
+            item['principio'] for item in graficos_relatorio['especialidades']
+        }
+        if detalhar_especialidade in principios_disponiveis:
+            graficos_relatorio['itens_especialidade'] = gerar_detalhamento_principio_procedimento(
+                dados_procedimentos_geral, detalhar_especialidade
+            )
+            graficos_relatorio['titulo_detalhamento_especialidade'] = (
+                _rotular_principio_procedimento(detalhar_especialidade)
+            )
         relatorio_procedimentos_sintetico = gerar_relatorio_procedimentos_sintetico(dados_procedimentos_geral)
         relatorio_procedimentos_detalhado = gerar_relatorio_procedimentos_detalhado(dados_procedimentos_geral, incluir_pacientes=False)
         texto_sintetico_relatorio = '\n'.join(relatorio_procedimentos_sintetico)
@@ -4773,6 +4839,7 @@ def relatorios():
         tipo=tipo,
         especialidade=especialidade,
         grupo_exame=grupo_exame,
+        detalhar_especialidade=detalhar_especialidade,
         grupos_exames_relatorio=GRUPOS_EXAMES_RELATORIO,
         sexo=sexo,
         situacao=situacao,
