@@ -78,6 +78,15 @@
                 {% endif %}
             </select>
         </div>
+        <div class="col-md-3">
+            <label class="form-label">Grupo de exames</label>
+            <select name="grupo_exame" class="form-control">
+                <option value="" {% if not grupo_exame %}selected{% endif %}>Todos os exames</option>
+                {% for codigo_grupo, nome_grupo in grupos_exames_relatorio.items() %}
+                <option value="{{ codigo_grupo }}" {% if grupo_exame == codigo_grupo %}selected{% endif %}>{{ nome_grupo }}</option>
+                {% endfor %}
+            </select>
+        </div>
         <div class="col-md-2">
             <label class="form-label">Sexo</label>
             <select name="sexo" class="form-control">
@@ -182,7 +191,7 @@
                 {% if grafico.dados %}
                     {% for item in grafico.dados %}
                     {% if grafico.titulo == 'Atendimentos por financiamento' and item.label == 'NAO INFORMADO' and situacao == 'REALIZADOS' %}
-                    <a href="{{ url_for('relatorios', view='financiamento_nao_informado', situacao=situacao, tipo=tipo, especialidade=especialidade, sexo=sexo, data_inicio=data_inicio, data_fim=data_fim) }}" class="d-block text-reset text-decoration-none" title="Clique para revisar e corrigir estas solicitações">
+                    <a href="{{ url_for('relatorios', view='financiamento_nao_informado', situacao=situacao, tipo=tipo, especialidade=especialidade, grupo_exame=grupo_exame, sexo=sexo, data_inicio=data_inicio, data_fim=data_fim) }}" class="d-block text-reset text-decoration-none" title="Clique para revisar e corrigir estas solicitações">
                     {% endif %}
                     <div class="mb-3">
                         <div class="d-flex justify-content-between small mb-1">
@@ -643,11 +652,13 @@
 </div>
 {% endif %}
 
-{% if view == 'resumo' and especialidade and pacientes_especialidade %}
+{% if view == 'resumo' and (especialidade or grupo_exame) and pacientes_especialidade %}
 <div class="card mb-4">
     <div class="card-header bg-success text-white">
         {% if situacao == 'RETIRADOS' %}
-            RELATÓRIO DE SOLICITAÇÕES RETIRADAS: {{ especialidade or 'TODAS AS ESPECIALIDADES' }}
+            RELATÓRIO DE SOLICITAÇÕES RETIRADAS: {{ especialidade or grupos_exames_relatorio.get(grupo_exame, 'TODAS AS ESPECIALIDADES') }}
+        {% elif grupo_exame %}
+            Pacientes do Grupo de Exames: <strong>{{ grupos_exames_relatorio.get(grupo_exame) }}</strong>
         {% else %}
             Pacientes da Especialidade: <strong>{{ especialidade }}</strong>
         {% endif %}
@@ -711,12 +722,12 @@
         </table>
     </div>
     <div class="card-body pt-2">
-        <button type="button" class="btn btn-outline-danger btn-sm" onclick="baixarTabelaPDF('tabela-pacientes-especialidade', '{{ ('RELATÓRIO DE SOLICITAÇÕES RETIRADAS: ' ~ (especialidade or 'TODAS AS ESPECIALIDADES')) if situacao == 'RETIRADOS' else ('Pacientes da Especialidade: ' ~ especialidade) }}')">Baixar PDF</button>
+        <button type="button" class="btn btn-outline-danger btn-sm" onclick="baixarTabelaPDF('tabela-pacientes-especialidade', '{{ ('RELATÓRIO DE SOLICITAÇÕES RETIRADAS: ' ~ (especialidade or grupos_exames_relatorio.get(grupo_exame, 'TODAS AS ESPECIALIDADES'))) if situacao == 'RETIRADOS' else ('Pacientes do Grupo de Exames: ' ~ grupos_exames_relatorio.get(grupo_exame)) if grupo_exame else ('Pacientes da Especialidade: ' ~ especialidade) }}')">Baixar PDF</button>
     </div>
 </div>
-{% elif especialidade and not pacientes_especialidade %}
+{% elif (especialidade or grupo_exame) and not pacientes_especialidade %}
 <div class="alert alert-info">
-    Nenhum paciente encontrado para a especialidade <strong>{{ especialidade }}</strong> com os filtros aplicados.
+    Nenhum paciente encontrado para <strong>{{ especialidade or grupos_exames_relatorio.get(grupo_exame) }}</strong> com os filtros aplicados.
 </div>
 {% endif %}
 
@@ -731,7 +742,7 @@
             Quantidade total realizada: <strong>{{ total_registros }}</strong>
         {% endif %}
     </div>
-    {% if especialidade %}
+    {% if especialidade or grupo_exame %}
     <div>
         Quantidade de pacientes listados abaixo: <strong>{{ pacientes_especialidade|length }}</strong>
     </div>
@@ -760,7 +771,7 @@ function baixarTabelaPDF(tabelaId, titulo) {
     };
     const situacaoSelecionada = {{ situacao|tojson }};
     const situacaoTexto = situacoes[situacaoSelecionada] || situacaoSelecionada;
-    const especialidadeSelecionada = {{ (especialidade or 'TODAS AS ESPECIALIDADES')|tojson }};
+    const especialidadeSelecionada = {{ (especialidade or grupos_exames_relatorio.get(grupo_exame) or 'TODAS AS ESPECIALIDADES')|tojson }};
     const tituloPDF = situacaoSelecionada === 'RETIRADOS'
         ? `RELATÓRIO DE SOLICITAÇÕES RETIRADAS: ${especialidadeSelecionada}`
         : titulo;

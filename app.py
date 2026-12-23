@@ -752,6 +752,26 @@ def tipos_relatorio_ativos():
     return ['CONSULTA', 'EXAME', 'CIRURGIA', 'PROCEDIMENTO', 'FISIOTERAPIA']
 
 
+GRUPOS_EXAMES_RELATORIO = {
+    'RESSONANCIA': 'RESSONÂNCIAS',
+    'TOMOGRAFIA': 'TOMOGRAFIAS',
+    'RADIOGRAFIA': 'RADIOGRAFIAS',
+    'ULTRASSONOGRAFIA': 'ULTRASSONOGRAFIAS',
+    'MAMOGRAFIA': 'MAMOGRAFIAS',
+}
+
+
+def adicionar_filtro_grupo_exame_relatorio(query, params, grupo_exame):
+    if grupo_exame:
+        query += (
+            " AND translate(UPPER(COALESCE(s.especialidade, '')), "
+            "'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ', "
+            "'AAAAAEEEEIIIIOOOOOUUUUC') LIKE %s"
+        )
+        params.append(f'%{grupo_exame}%')
+    return query
+
+
 def formatar_conclusao_relatorio(conclusao):
     if not conclusao:
         return '-'
@@ -3734,6 +3754,15 @@ def relatorios():
     if tipo not in tipos_relatorio_ativos() and tipo != '':
         tipo = ''
     especialidade = request.args.get('especialidade', '').strip()
+    grupo_exame = request.args.get('grupo_exame', '').strip().upper()
+    if grupo_exame not in GRUPOS_EXAMES_RELATORIO:
+        grupo_exame = ''
+    especialidade_relatorio = especialidade
+    if grupo_exame:
+        nome_grupo_exame = GRUPOS_EXAMES_RELATORIO[grupo_exame]
+        especialidade_relatorio = (
+            f'{especialidade} - {nome_grupo_exame}' if especialidade else nome_grupo_exame
+        )
     sexo = request.args.get('sexo', '').strip().upper()
     if sexo not in ('FEMININO', 'MASCULINO', 'OUTRO'):
         sexo = ''
@@ -3772,7 +3801,7 @@ def relatorios():
             resposta_ia = ia_utils.processar_pergunta_ia(pergunta_ia)
 
     filtros_aplicados = bool(
-        tipo or especialidade or sexo or paciente or profissional or data_inicio_raw or data_fim_raw or situacao in ('EM_ESPERA', 'RETIRADOS') or financiamento or tempo_espera or view != 'resumo' or pergunta_ia
+        tipo or especialidade or grupo_exame or sexo or paciente or profissional or data_inicio_raw or data_fim_raw or situacao in ('EM_ESPERA', 'RETIRADOS') or financiamento or tempo_espera or view != 'resumo' or pergunta_ia
     )
 
     resumo = []
@@ -3846,6 +3875,10 @@ def relatorios():
             )
             params_sem_financiamento.append(f"%{normalizar_texto_busca(especialidade)}%")
 
+        query_sem_financiamento = adicionar_filtro_grupo_exame_relatorio(
+            query_sem_financiamento, params_sem_financiamento, grupo_exame
+        )
+
         if data_inicio:
             campo_data = 's.data_entrada' if situacao == 'EM_ESPERA' else 's.data_realizacao'
             query_sem_financiamento += f' AND {campo_data} >= %s'
@@ -3904,6 +3937,10 @@ def relatorios():
             )
             params_resumo.append(f"%{normalizar_texto_busca(especialidade)}%")
 
+        query_resumo = adicionar_filtro_grupo_exame_relatorio(
+            query_resumo, params_resumo, grupo_exame
+        )
+
         if data_inicio:
             if situacao == 'EM_ESPERA':
                 query_resumo += ' AND s.data_entrada >= %s'
@@ -3961,6 +3998,10 @@ def relatorios():
         if sexo:
             query_pacientes_top += " AND UPPER(COALESCE(p.sexo, '')) = %s"
             params_pacientes_top.append(sexo)
+
+        query_pacientes_top = adicionar_filtro_grupo_exame_relatorio(
+            query_pacientes_top, params_pacientes_top, grupo_exame
+        )
 
         if data_inicio:
             if situacao == 'EM_ESPERA':
@@ -4031,6 +4072,10 @@ def relatorios():
             )
             params_profissionais.append(f"%{normalizar_texto_busca(especialidade)}%")
 
+        query_profissionais = adicionar_filtro_grupo_exame_relatorio(
+            query_profissionais, params_profissionais, grupo_exame
+        )
+
         if data_inicio:
             query_profissionais += ' AND s.data_entrada >= %s'
             params_profissionais.append(data_inicio)
@@ -4098,6 +4143,10 @@ def relatorios():
             )
             params_espera.append(f"%{normalizar_texto_busca(especialidade)}%")
 
+        query_espera = adicionar_filtro_grupo_exame_relatorio(
+            query_espera, params_espera, grupo_exame
+        )
+
         if data_inicio:
             if situacao == 'EM_ESPERA':
                 query_espera += ' AND s.data_entrada >= %s'
@@ -4162,6 +4211,10 @@ def relatorios():
                 "'AAAAAEEEEIIIIOOOOOUUUUC') LIKE %s"
             )
             params_procedimentos_geral.append(f"%{normalizar_texto_busca(especialidade)}%")
+
+        query_procedimentos_geral = adicionar_filtro_grupo_exame_relatorio(
+            query_procedimentos_geral, params_procedimentos_geral, grupo_exame
+        )
 
         if data_inicio:
             if situacao == 'EM_ESPERA':
@@ -4282,17 +4335,23 @@ def relatorios():
                         unidade_realizadora,
                         conclusao,
                         financiamento
-                    FROM solicitacao
-                    WHERE paciente_id = %s
-                      AND UPPER(COALESCE(conclusao, '')) <> 'CANCELADO'
-                    ORDER BY data_solicitacao ASC NULLS LAST, data_entrada ASC NULLS LAST
+                    FROM solicitacao s
+                    WHERE s.paciente_id = %s
+                      AND UPPER(COALESCE(s.conclusao, '')) <> 'CANCELADO'
                     '''
                 if situacao == 'REALIZADOS':
                     query_solicitacoes_paciente = query_solicitacoes_paciente.replace(
-                        "AND UPPER(COALESCE(conclusao, '')) <> 'CANCELADO'",
-                        "AND UPPER(COALESCE(conclusao, '')) NOT IN ('CANCELADO', 'RETIRADO')"
+                        "AND UPPER(COALESCE(s.conclusao, '')) <> 'CANCELADO'",
+                        "AND UPPER(COALESCE(s.conclusao, '')) NOT IN ('CANCELADO', 'RETIRADO')"
                     )
-                c.execute(query_solicitacoes_paciente, (paciente_relatorio[0],))
+                params_solicitacoes_paciente = [paciente_relatorio[0]]
+                query_solicitacoes_paciente = adicionar_filtro_grupo_exame_relatorio(
+                    query_solicitacoes_paciente, params_solicitacoes_paciente, grupo_exame
+                )
+                query_solicitacoes_paciente += (
+                    ' ORDER BY data_solicitacao ASC NULLS LAST, data_entrada ASC NULLS LAST'
+                )
+                c.execute(query_solicitacoes_paciente, params_solicitacoes_paciente)
                 relatorio_paciente = c.fetchall()
 
         idade_paciente = calcular_idade(paciente_relatorio[2] if paciente_relatorio and len(paciente_relatorio) > 2 else None) if paciente_relatorio else ''
@@ -4340,6 +4399,10 @@ def relatorios():
                 "'AAAAAEEEEIIIIOOOOOUUUUC') LIKE %s"
             )
             params_tempo.append(f"%{normalizar_texto_busca(especialidade)}%")
+
+        query_tempo = adicionar_filtro_grupo_exame_relatorio(
+            query_tempo, params_tempo, grupo_exame
+        )
 
         if situacao == 'RETIRADOS':
             query_tempo += " AND UPPER(COALESCE(s.conclusao, '')) = 'RETIRADO'"
@@ -4497,7 +4560,7 @@ def relatorios():
         pdf_content = gerar_pdf_relatorio_resumo(
             resumo,
             tipo,
-            especialidade,
+            especialidade_relatorio,
             data_inicio_raw,
             data_fim_raw,
             total_registros,
@@ -4531,8 +4594,11 @@ def relatorios():
         total_registros = len(solicitacoes_sem_financiamento)
 
     pacientes_especialidade = []
-    mostrar_tipos_radiografia_relatorio = 'RADIOGRAFIA' in normalizar_texto_busca(especialidade)
-    if especialidade:
+    mostrar_tipos_radiografia_relatorio = (
+        'RADIOGRAFIA' in normalizar_texto_busca(especialidade)
+        or grupo_exame == 'RADIOGRAFIA'
+    )
+    if especialidade or grupo_exame:
         especialidades_solicitadas_expr = '''
             STRING_AGG(
                 DISTINCT NULLIF(TRIM(s.especialidade), ''),
@@ -4559,14 +4625,22 @@ def relatorios():
             INNER JOIN solicitacao s ON s.paciente_id = p.id
             WHERE UPPER(s.tipo) IN ('CONSULTA', 'EXAME', 'CIRURGIA', 'PROCEDIMENTO', 'FISIOTERAPIA')
               AND UPPER(COALESCE(s.conclusao, '')) NOT IN ('CANCELADO', 'OBITO')
-              AND translate(UPPER(COALESCE(s.especialidade, '')),
-                    'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ',
-                    'AAAAAEEEEIIIIOOOOOUUUUC') LIKE %s
         '''.format(
             especialidades_solicitadas_expr=especialidades_solicitadas_expr,
             tipos_radiografia_expr=tipos_radiografia_expr,
         )
-        params_pacientes = [f"%{normalizar_texto_busca(especialidade)}%"]
+        params_pacientes = []
+        if especialidade:
+            query_pacientes += (
+                " AND translate(UPPER(COALESCE(s.especialidade, '')), "
+                "'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ', "
+                "'AAAAAEEEEIIIIOOOOOUUUUC') LIKE %s"
+            )
+            params_pacientes.append(f"%{normalizar_texto_busca(especialidade)}%")
+
+        query_pacientes = adicionar_filtro_grupo_exame_relatorio(
+            query_pacientes, params_pacientes, grupo_exame
+        )
 
         if financiamento:
             query_pacientes += " AND UPPER(COALESCE(s.financiamento, '')) = %s"
@@ -4655,6 +4729,8 @@ def relatorios():
         'relatorios.html',
         tipo=tipo,
         especialidade=especialidade,
+        grupo_exame=grupo_exame,
+        grupos_exames_relatorio=GRUPOS_EXAMES_RELATORIO,
         sexo=sexo,
         situacao=situacao,
         data_inicio=data_inicio_raw,

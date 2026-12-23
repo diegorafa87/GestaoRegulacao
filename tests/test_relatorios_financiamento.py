@@ -135,6 +135,33 @@ def test_filtro_sexo_na_visao_tempo_de_espera_mantem_parametros(monkeypatch):
     assert 'MASCULINO' in params_espera
 
 
+def test_relatorios_agrupa_exames_por_grupo_no_relatorio(monkeypatch):
+    connection = FakeConnection()
+    monkeypatch.setattr(app_module, 'conectar', lambda: connection)
+
+    client = app_module.app.test_client()
+    with client.session_transaction() as session:
+        session['usuario_id'] = 1
+
+    response = client.get('/relatorios?grupo_exame=RESSONANCIA')
+
+    assert response.status_code == 200
+    assert b'value="RESSONANCIA" selected' in response.data
+    query_resumo, params_resumo = next(
+        execution for execution in connection.fake_cursor.executions
+        if 'COUNT(*) AS total_registros' in execution[0]
+    )
+    assert "translate(UPPER(COALESCE(s.especialidade, ''))" in query_resumo
+    assert '%RESSONANCIA%' in params_resumo
+
+    query_pacientes, params_pacientes = next(
+        execution for execution in connection.fake_cursor.executions
+        if 'STRING_AGG(' in execution[0]
+    )
+    assert "translate(UPPER(COALESCE(s.especialidade, ''))" in query_pacientes
+    assert '%RESSONANCIA%' in params_pacientes
+
+
 def test_grafico_nao_informado_abre_lista_com_acao_de_correcao(monkeypatch):
     connection = FakeConnectionComSolicitacoes()
     monkeypatch.setattr(app_module, 'conectar', lambda: connection)
