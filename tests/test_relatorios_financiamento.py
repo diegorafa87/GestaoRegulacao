@@ -62,6 +62,13 @@ class FakeCursorComDetalheEspecialidade(FakeCursor):
         return []
 
 
+class FakeCursorComTempoEspera(FakeCursor):
+    def fetchall(self):
+        if 'AVG(DATE(s.data_realizacao)' in self.current_query:
+            return [('CONSULTA', 12.5)]
+        return []
+
+
 class FakeConnection:
     def __init__(self):
         self.fake_cursor = FakeCursor()
@@ -86,6 +93,11 @@ class FakeConnectionComDadosSexo(FakeConnection):
 class FakeConnectionComDetalheEspecialidade(FakeConnection):
     def __init__(self):
         self.fake_cursor = FakeCursorComDetalheEspecialidade()
+
+
+class FakeConnectionComTempoEspera(FakeConnection):
+    def __init__(self):
+        self.fake_cursor = FakeCursorComTempoEspera()
 
 
 def _consultar_relatorios(monkeypatch, query_string):
@@ -216,6 +228,28 @@ def test_grafico_relatorios_mostra_percentual_por_sexo(monkeypatch):
     assert 'FEMININO' in conteudo and '2 (50.0%)' in conteudo
     assert 'MASCULINO' in conteudo and '1 (25.0%)' in conteudo
     assert 'NAO INFORMADO' in conteudo and '1 (25.0%)' in conteudo
+
+
+def test_selecionar_especialidade_exibe_tempo_medio_no_grafico(monkeypatch):
+    connection = FakeConnectionComTempoEspera()
+    monkeypatch.setattr(app_module, 'conectar', lambda: connection)
+
+    client = app_module.app.test_client()
+    with client.session_transaction() as session:
+        session['usuario_id'] = 1
+
+    response = client.get('/relatorios?especialidade=Cardiologia')
+    conteudo = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'Tempo médio de espera (dias)' in conteudo
+    assert '12.5 dias' in conteudo
+    query_tempo, params_tempo = next(
+        execution for execution in connection.fake_cursor.executions
+        if 'AVG(DATE(s.data_realizacao)' in execution[0]
+    )
+    assert '%CARDIOLOGIA%' in params_tempo
+    assert query_tempo.count('%s') == len(params_tempo)
 
 
 def test_principais_especialidades_exibe_percentuais_dos_itens_ao_selecionar(monkeypatch):

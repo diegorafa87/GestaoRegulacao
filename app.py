@@ -3912,6 +3912,7 @@ def relatorios():
         'financiamentos': [],
         'especialidades': [],
         'sexos': [],
+        'tempo_espera': [],
         'itens_especialidade': [],
         'titulo_detalhamento_especialidade': '',
     }
@@ -4473,7 +4474,7 @@ def relatorios():
         texto_sintetico_relatorio = '\n'.join(relatorio_procedimentos_sintetico)
         texto_detalhado_relatorio = '\n'.join(relatorio_procedimentos_detalhado)
 
-    if tempo_espera and view == 'resumo':
+    if (tempo_espera or especialidade) and view == 'resumo':
         query_tempo = '''
             SELECT
                 UPPER(s.tipo) AS tipo,
@@ -4538,6 +4539,22 @@ def relatorios():
         query_tempo += ' GROUP BY UPPER(s.tipo) ORDER BY UPPER(s.tipo)'
         c.execute(query_tempo, params_tempo)
         tempo_medio_espera = c.fetchall()
+        if especialidade:
+            medias_validas = [
+                float(item[1]) for item in tempo_medio_espera
+                if item[1] is not None
+            ]
+            maior_media = max(medias_validas, default=0)
+            graficos_relatorio['tempo_espera'] = [
+                {
+                    'tipo': item[0],
+                    'media_dias': float(item[1]),
+                    'percentual': round((float(item[1]) / maior_media) * 100, 1)
+                    if maior_media else 0,
+                }
+                for item in tempo_medio_espera
+                if item[1] is not None
+            ]
 
     conn.close()
 

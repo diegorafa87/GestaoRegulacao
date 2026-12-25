@@ -223,6 +223,30 @@
         </div>
     </div>
     {% endfor %}
+    {% if especialidade %}
+    <div class="col-lg-3">
+        <div class="card h-100 shadow-sm">
+            <div class="card-header fw-semibold">Tempo médio de espera (dias)</div>
+            <div class="card-body">
+                {% if graficos_relatorio.tempo_espera %}
+                    {% for item in graficos_relatorio.tempo_espera %}
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span>{{ item.tipo }}</span>
+                            <strong>{{ item.media_dias|round(1) }} dias</strong>
+                        </div>
+                        <div class="progress" role="img" aria-label="{{ item.tipo }}: {{ item.media_dias|round(1) }} dias">
+                            <div class="progress-bar bg-info" style="width: {{ item.percentual }}%"></div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-muted small">Nenhum tempo de espera calculável para os filtros informados.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
 </div>
 {% if graficos_relatorio.titulo_detalhamento_especialidade %}
 <div class="card mb-4 shadow-sm">
