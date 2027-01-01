@@ -200,6 +200,9 @@
                     {% if grafico.titulo == 'Principais especialidades' %}
                     <a href="{{ url_for('relatorios', view='resumo', detalhar_especialidade=item.principio, tipo=tipo, situacao=situacao, ordenacao=ordenacao, especialidade=especialidade, grupo_exame=grupo_exame, sexo=sexo, paciente=paciente, profissional=profissional, financiamento=financiamento, tempo_espera='1' if tempo_espera else None, data_inicio=data_inicio, data_fim=data_fim) }}" class="d-block text-reset text-decoration-none" title="Clique para detalhar esta especialidade">
                     {% endif %}
+                    {% if grafico.titulo == 'Atendimentos por sexo' %}
+                    <a href="{{ url_for('relatorios', view='sexo_detalhado', sexo_categoria=item.label, situacao=situacao, tipo=tipo, especialidade=especialidade, grupo_exame=grupo_exame, sexo=sexo, paciente=paciente, profissional=profissional, financiamento=financiamento, data_inicio=data_inicio, data_fim=data_fim) }}" class="d-block text-reset text-decoration-none" title="Clique para listar os pacientes desta categoria">
+                    {% endif %}
                     <div class="mb-3">
                         <div class="d-flex justify-content-between small mb-1">
                             <span class="text-truncate me-2" title="{{ item.label }}">{{ item.label }}</span>
@@ -213,6 +216,9 @@
                     </a>
                     {% endif %}
                     {% if grafico.titulo == 'Atendimentos por financiamento' and item.label == 'NAO INFORMADO' and situacao == 'REALIZADOS' %}
+                    </a>
+                    {% endif %}
+                    {% if grafico.titulo == 'Atendimentos por sexo' %}
                     </a>
                     {% endif %}
                     {% endfor %}
@@ -412,6 +418,46 @@
             {% else %}
                 <tr>
                     <td colspan="7" class="text-center text-muted">Nenhuma solicitação sem financiamento encontrada para os filtros selecionados.</td>
+                </tr>
+            {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% elif view == 'sexo_detalhado' %}
+<div class="card mb-4">
+    <div class="card-header bg-warning text-dark fw-semibold">
+        Pacientes por sexo{% if sexo_categoria %}: {{ sexo_categoria }}{% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-striped table-bordered mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th>Paciente</th>
+                    <th class="text-center">Sexo</th>
+                    <th class="text-center">Atendimentos</th>
+                    <th class="text-center">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% if pacientes_por_sexo %}
+                {% for paciente_item in pacientes_por_sexo %}
+                <tr>
+                    <td>{{ paciente_item[1] or '-' }}<br><small class="text-muted">{{ paciente_item[0]|formatar_documento }}</small></td>
+                    <td class="text-center">{{ paciente_item[2] or 'NAO INFORMADO' }}</td>
+                    <td class="text-center">{{ paciente_item[3] }}</td>
+                    <td class="text-center">
+                        {% if not perfil_setor() %}
+                        <a href="{{ url_for('editar_paciente', paciente_id=paciente_item[0], next=request.full_path) }}" class="btn btn-sm btn-warning">Editar paciente</a>
+                        {% else %}
+                        <span class="text-muted">Sem permissão</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr>
+                    <td colspan="4" class="text-center text-muted">Nenhum paciente encontrado para esta categoria e os filtros selecionados.</td>
                 </tr>
             {% endif %}
             </tbody>

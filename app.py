@@ -3868,7 +3868,7 @@ def relatorios():
         situacao = 'REALIZADOS'
     if acao == 'paciente':
         view = 'paciente'
-    if view not in ('resumo', 'pacientes_mais_solicitacoes', 'especialidades_maior_espera', 'ia', 'paciente', 'financiamento_nao_informado', 'profissionais_solicitantes'):
+    if view not in ('resumo', 'pacientes_mais_solicitacoes', 'especialidades_maior_espera', 'ia', 'paciente', 'financiamento_nao_informado', 'sexo_detalhado', 'profissionais_solicitantes'):
         view = 'resumo'
     if ordenacao not in ('nome_asc', 'nome_desc', 'data_asc', 'data_desc', 'idade_desc', 'idade_asc'):
         ordenacao = 'nome_asc'
@@ -3894,6 +3894,7 @@ def relatorios():
 
     resumo = []
     solicitacoes_sem_financiamento = []
+    pacientes_por_sexo = []
     pacientes_mais_solicitacoes = []
     profissionais_relatorio = []
     especialidades_maior_espera = []
@@ -3920,7 +3921,84 @@ def relatorios():
     conn = conectar()
     c = conn.cursor()
 
-    if view == 'financiamento_nao_informado':
+    sexo_categoria = request.args.get('sexo_categoria', '').strip().upper()
+    if sexo_categoria not in ('FEMININO', 'MASCULINO', 'OUTRO', 'NAO INFORMADO'):
+        sexo_categoria = ''
+
+    if view == 'sexo_detalhado':
+        query_sexo_detalhado = '''
+            SELECT
+                p.id,
+                p.nome,
+                UPPER(COALESCE(p.sexo, '')) AS sexo,
+                COUNT(*) AS total_atendimentos
+            FROM solicitacao s
+            INNER JOIN paciente p ON p.id = s.paciente_id
+            WHERE UPPER(s.tipo) IN ('CONSULTA', 'EXAME', 'CIRURGIA', 'PROCEDIMENTO', 'FISIOTERAPIA')
+              AND UPPER(COALESCE(s.conclusao, '')) NOT IN ('CANCELADO', 'OBITO')
+        '''
+        params_sexo_detalhado = []
+
+        if sexo_categoria == 'NAO INFORMADO':
+            query_sexo_detalhado += (
+                " AND UPPER(COALESCE(TRIM(p.sexo), '')) NOT IN "
+                "('FEMININO', 'MASCULINO', 'OUTRO')"
+            )
+        elif sexo_categoria:
+            query_sexo_detalhado += " AND UPPER(COALESCE(p.sexo, '')) = %s"
+            params_sexo_detalhado.append(sexo_categoria)
+
+        if sexo:
+            query_sexo_detalhado += " AND UPPER(COALESCE(p.sexo, '')) = %s"
+            params_sexo_detalhado.append(sexo)
+
+        if situacao == 'RETIRADOS':
+            query_sexo_detalhado += " AND UPPER(COALESCE(s.conclusao, '')) = 'RETIRADO'"
+        elif situacao == 'EM_ESPERA':
+            query_sexo_detalhado += " AND (s.data_realizacao IS NULL OR TRIM(s.data_realizacao) = '')"
+        else:
+            query_sexo_detalhado += " AND s.data_realizacao IS NOT NULL AND TRIM(s.data_realizacao) <> ''"
+            query_sexo_detalhado += " AND UPPER(COALESCE(s.conclusao, '')) <> 'RETIRADO'"
+
+        if profissional:
+            query_sexo_detalhado += " AND UPPER(TRIM(COALESCE(s.profissional_solicitante, ''))) = %s"
+            params_sexo_detalhado.append(profissional.upper())
+
+        if tipo in tipos_relatorio_ativos():
+            query_sexo_detalhado += ' AND UPPER(s.tipo) = %s'
+            params_sexo_detalhado.append(tipo)
+
+        if financiamento:
+            query_sexo_detalhado += " AND UPPER(COALESCE(s.financiamento, '')) = %s"
+            params_sexo_detalhado.append(financiamento)
+
+        if especialidade:
+            query_sexo_detalhado += (
+                " AND translate(UPPER(COALESCE(s.especialidade, '')), "
+                "'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ', "
+                "'AAAAAEEEEIIIIOOOOOUUUUC') LIKE %s"
+            )
+            params_sexo_detalhado.append(f"%{normalizar_texto_busca(especialidade)}%")
+
+        query_sexo_detalhado = adicionar_filtro_grupo_exame_relatorio(
+            query_sexo_detalhado, params_sexo_detalhado, grupo_exame
+        )
+
+        if data_inicio:
+            campo_data = 's.data_entrada' if situacao == 'EM_ESPERA' else 's.data_realizacao'
+            query_sexo_detalhado += f' AND {campo_data} >= %s'
+            params_sexo_detalhado.append(data_inicio)
+
+        if data_fim:
+            campo_data = 's.data_entrada' if situacao == 'EM_ESPERA' else 's.data_realizacao'
+            query_sexo_detalhado += f' AND {campo_data} <= %s'
+            params_sexo_detalhado.append(data_fim)
+
+        query_sexo_detalhado += ' GROUP BY p.id, p.nome, p.sexo ORDER BY p.nome ASC'
+        c.execute(query_sexo_detalhado, params_sexo_detalhado)
+        pacientes_por_sexo = c.fetchall()
+
+    elif view == 'financiamento_nao_informado':
         query_sem_financiamento = '''
             SELECT
                 s.id,
@@ -4718,6 +4796,8 @@ def relatorios():
         total_registros = len(relatorio_paciente) if 'relatorio_paciente' in locals() else 0
     elif view == 'financiamento_nao_informado':
         total_registros = len(solicitacoes_sem_financiamento)
+    elif view == 'sexo_detalhado':
+        total_registros = len(pacientes_por_sexo)
 
     pacientes_especialidade = []
     mostrar_tipos_radiografia_relatorio = (
@@ -4891,6 +4971,8 @@ def relatorios():
         tempo_medio_espera=tempo_medio_espera,
         mostrar_tipos_radiografia_relatorio=mostrar_tipos_radiografia_relatorio,
         graficos_relatorio=graficos_relatorio,
+        sexo_categoria=sexo_categoria,
+        pacientes_por_sexo=pacientes_por_sexo,
     )
 
 @app.route('/nova_solicitacao', methods=['GET', 'POST'])
